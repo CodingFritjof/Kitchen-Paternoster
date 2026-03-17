@@ -1,0 +1,46 @@
+<Window
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:Paternoster.Ui.ViewModels"
+    mc:Ignorable="d"
+    x:Class="Paternoster.Ui.Views.MainWindow"
+    x:DataType="vm:MainWindowViewModel"
+    Title="Paternoster"
+    Width="1024"
+    Height="600"
+    MinWidth="900"
+    MinHeight="540">
+
+    <DockPanel>
+        <Border DockPanel.Dock="Top"
+                Background="#20242B"
+                Padding="12">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="Home"
+                        Command="{Binding ShowHomeCommand}"
+                        Height="48"
+                        MinWidth="120"/>
+
+                <Button Content="Manual"
+                        Command="{Binding ShowManualCommand}"
+                        Height="48"
+                        MinWidth="120"/>
+
+                <Button Content="Status"
+                        Command="{Binding ShowStatusCommand}"
+                        Height="48"
+                        MinWidth="120"/>
+            </StackPanel>
+        </Border>
+
+        <Border Margin="12"
+                Padding="8"
+                CornerRadius="8"
+                BorderBrush="#40444B"
+                BorderThickness="1">
+            <ContentControl Content="{Binding CurrentViewModel}" />
+        </Border>
+    </DockPanel>
+</Window>

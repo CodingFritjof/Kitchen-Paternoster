@@ -1,0 +1,64 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:Paternoster.Ui.ViewModels"
+    mc:Ignorable="d"
+    x:Class="Paternoster.Ui.Views.ManualView"
+    x:DataType="vm:ManualViewModel">
+
+    <Grid RowDefinitions="Auto,Auto,*" Margin="12">
+        <TextBlock Text="{Binding Title}"
+                   FontSize="30"
+                   FontWeight="Bold" />
+
+        <TextBlock Grid.Row="1"
+                   Margin="0,8,0,0"
+                   Text="{Binding ManualStatus}"
+                   FontSize="16" />
+
+        <Grid Grid.Row="2"
+              Margin="0,24,0,0"
+              ColumnDefinitions="*,*"
+              RowDefinitions="Auto,Auto,Auto"
+              ColumnSpacing="16"
+              RowSpacing="16">
+
+            <Button Grid.Row="0" Grid.Column="0"
+                    Content="Jog hoch"
+                    Command="{Binding JogUpCommand}"
+                    Height="72"/>
+
+            <Button Grid.Row="0" Grid.Column="1"
+                    Content="Jog runter"
+                    Command="{Binding JogDownCommand}"
+                    Height="72"/>
+
+            <Button Grid.Row="1" Grid.Column="0"
+                    Content="Start"
+                    Command="{Binding StartCommand}"
+                    Height="72"/>
+
+            <Button Grid.Row="1" Grid.Column="1"
+                    Content="Stop"
+                    Command="{Binding StopCommand}"
+                    Height="72"/>
+
+            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Spacing="8">
+                <TextBlock Text="wr_8005" FontWeight="Bold"/>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <NumericUpDown Minimum="0"
+                                   Maximum="65535"
+                                   Value="{Binding RawSpeed}"
+                                   Height="48"/>
+                    <Button Grid.Column="1"
+                            Content="Setzen"
+                            Command="{Binding ApplyRawSpeedCommand}"
+                            Height="48"
+                            MinWidth="140"/>
+                </Grid>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

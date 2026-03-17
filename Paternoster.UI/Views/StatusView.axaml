@@ -1,0 +1,55 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:Paternoster.Ui.ViewModels"
+    mc:Ignorable="d"
+    x:Class="Paternoster.Ui.Views.StatusView"
+    x:DataType="vm:StatusViewModel">
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="12">
+        <TextBlock Text="{Binding Title}"
+                   FontSize="30"
+                   FontWeight="Bold" />
+
+        <Grid Grid.Row="1"
+              Margin="0,24,0,0"
+              ColumnDefinitions="Auto,*"
+              RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+              ColumnSpacing="16"
+              RowSpacing="12">
+
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Verbunden:" FontWeight="Bold"/>
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding IsConnected}"/>
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Enabled:" FontWeight="Bold"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding IsEnabled}"/>
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="wr_8005:" FontWeight="Bold"/>
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Wr8005}"/>
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="0x8018 raw:" FontWeight="Bold"/>
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Raw8018}"/>
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="0x8018 swapped:" FontWeight="Bold"/>
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Raw8018Swapped}"/>
+
+            <TextBlock Grid.Row="5" Grid.Column="0" Text="Output rpm:" FontWeight="Bold"/>
+            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding OutputRpmSwapped, StringFormat={}{0:F3}}"/>
+
+            <TextBlock Grid.Row="6" Grid.Column="0" Text="Fault:" FontWeight="Bold"/>
+            <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Vertical" Spacing="2">
+                <TextBlock Text="{Binding FaultHex}"/>
+                <TextBlock Text="{Binding FaultText}"/>
+            </StackPanel>
+        </Grid>
+
+        <Button Grid.Row="2"
+                Content="Aktualisieren"
+                Command="{Binding RefreshCommand}"
+                Height="48"
+                HorizontalAlignment="Left"
+                MinWidth="180"/>
+    </Grid>
+</UserControl>
