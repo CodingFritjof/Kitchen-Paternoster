@@ -1,0 +1,306 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:Paternoster.Ui.ViewModels"
+    mc:Ignorable="d"
+    x:Class="Paternoster.Ui.Views.TestBenchView"
+    x:DataType="vm:TestBenchViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="UserControl">
+            <Setter Property="Background" Value="#161A1F" />
+        </Style>
+
+        <Style Selector="TextBlock">
+            <Setter Property="Foreground" Value="#F2F5F7" />
+        </Style>
+
+        <Style Selector="TextBlock.sectionTitle">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="TextBlock.label">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="#C9D1D9" />
+        </Style>
+
+        <Style Selector="TextBlock.value">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="TextBlock.bigValue">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="Border.statusPanel">
+            <Setter Property="Background" Value="#25303B" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10" />
+        </Style>
+
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="#222A33" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="BorderBrush" Value="#4A5563" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style Selector="Border.commandPanel">
+            <Setter Property="Background" Value="#1E252D" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="BorderBrush" Value="#4A5563" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style Selector="Button">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="MinHeight" Value="40" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="#1565C0" />
+        </Style>
+
+        <Style Selector="Button.forward">
+            <Setter Property="Background" Value="#2E7D32" />
+        </Style>
+
+        <Style Selector="Button.reverse">
+            <Setter Property="Background" Value="#EF6C00" />
+        </Style>
+
+        <Style Selector="Button.stop">
+            <Setter Property="Background" Value="#C62828" />
+        </Style>
+
+        <Style Selector="Button.secondary">
+            <Setter Property="Background" Value="#455A64" />
+        </Style>
+
+        <Style Selector="NumericUpDown">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="#2A3440" />
+            <Setter Property="MinHeight" Value="40" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="10">
+
+        <!-- Status oben, flacher -->
+        <Border Grid.Row="0"
+                Classes="statusPanel"
+                Margin="0,0,0,10">
+            <Grid ColumnDefinitions="120,*,130,*"
+                  RowDefinitions="Auto,Auto"
+                  ColumnSpacing="8"
+                  RowSpacing="6">
+
+                <TextBlock Text="Backend" Classes="label"/>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding BackendState}"
+                           Classes="value"/>
+
+                <TextBlock Grid.Column="2"
+                           Text="Update"
+                           Classes="label"/>
+                <TextBlock Grid.Column="3"
+                           Text="{Binding LastUpdateUtc}"
+                           Classes="value"/>
+
+                <TextBlock Grid.Row="1"
+                           Text="Info"
+                           Classes="label"/>
+                <TextBlock Grid.Row="1"
+                           Grid.Column="1"
+                           Grid.ColumnSpan="3"
+                           Text="{Binding ConnectionText}"
+                           TextWrapping="Wrap"
+                           Classes="value"/>
+            </Grid>
+        </Border>
+
+        <!-- Mitte -->
+        <Grid Grid.Row="1"
+              ColumnDefinitions="*,*"
+              RowDefinitions="Auto,Auto"
+              ColumnSpacing="10"
+              RowSpacing="10">
+
+            <!-- Motor -->
+            <Border Grid.Row="0"
+                    Grid.Column="0"
+                    Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Motor / Treiber" Classes="sectionTitle"/>
+
+                    <Grid ColumnDefinitions="110,*"
+                          RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                          ColumnSpacing="8"
+                          RowSpacing="6">
+                        <TextBlock Text="wr_8005" Classes="label"/>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Wr8005}"
+                                   Classes="value"/>
+
+                        <TextBlock Grid.Row="1" Text="Soll rpm" Classes="label"/>
+                        <TextBlock Grid.Row="1"
+                                   Grid.Column="1"
+                                   Text="{Binding TargetOutputRpm, StringFormat={}{0:F2}}"
+                                   Classes="bigValue"/>
+
+                        <TextBlock Grid.Row="2" Text="Driver rpm" Classes="label"/>
+                        <TextBlock Grid.Row="2"
+                                   Grid.Column="1"
+                                   Text="{Binding DriverOutputRpm, StringFormat={}{0:F2}}"
+                                   Classes="bigValue"/>
+
+                        <TextBlock Grid.Row="3" Text="Richtung" Classes="label"/>
+                        <TextBlock Grid.Row="3"
+                                   Grid.Column="1"
+                                   Text="{Binding Direction}"
+                                   Classes="value"/>
+
+                        <TextBlock Grid.Row="4" Text="Fault" Classes="label"/>
+                        <StackPanel Grid.Row="4"
+                                    Grid.Column="1"
+                                    Spacing="2">
+                            <TextBlock Text="{Binding FaultHex}" Classes="value"/>
+                            <TextBlock Text="{Binding FaultText}" Classes="value"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Encoder -->
+            <Border Grid.Row="0"
+                    Grid.Column="1"
+                    Classes="card">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Encoder" Classes="sectionTitle"/>
+
+                    <Grid ColumnDefinitions="110,*"
+                          RowDefinitions="Auto,Auto,Auto"
+                          ColumnSpacing="8"
+                          RowSpacing="6">
+                        <TextBlock Text="Encoder rpm" Classes="label"/>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding EncoderRpm, StringFormat={}{0:F2}}"
+                                   Classes="bigValue"/>
+
+                        <TextBlock Grid.Row="1" Text="Counts" Classes="label"/>
+                        <TextBlock Grid.Row="1"
+                                   Grid.Column="1"
+                                   Text="{Binding EncoderCounts}"
+                                   Classes="value"/>
+
+                        <TextBlock Grid.Row="2" Text="Index Z" Classes="label"/>
+                        <TextBlock Grid.Row="2"
+                                   Grid.Column="1"
+                                   Text="{Binding IndexCount}"
+                                   Classes="value"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Steuerung kompakt -->
+            <Border Grid.Row="1"
+                    Grid.ColumnSpan="2"
+                    Classes="commandPanel">
+                <Grid ColumnDefinitions="1.1*,1.1*,1*,1*,1*"
+                      RowDefinitions="Auto,Auto,Auto"
+                      ColumnSpacing="10"
+                      RowSpacing="8">
+
+                    <!-- Zeile 1 -->
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Command raw" Classes="label"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="Command rpm" Classes="label"/>
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text=" " Classes="label"/>
+                    <TextBlock Grid.Row="0" Grid.Column="3" Text=" " Classes="label"/>
+                    <TextBlock Grid.Row="0" Grid.Column="4" Text=" " Classes="label"/>
+
+                    <!-- Zeile 2 -->
+                    <NumericUpDown Grid.Row="1"
+                                   Grid.Column="0"
+                                   Minimum="0"
+                                   Maximum="65535"
+                                   Value="{Binding CommandWr8005}"/>
+
+                    <NumericUpDown Grid.Row="1"
+                                   Grid.Column="1"
+                                   Minimum="0"
+                                   Maximum="25"
+                                   Increment="0.5"
+                                   Value="{Binding CommandTargetRpm}"/>
+
+                    <Button Grid.Row="1"
+                            Grid.Column="2"
+                            Content="Vorwärts"
+                            Command="{Binding StartForwardCommand}"
+                            Classes="forward"/>
+
+                    <Button Grid.Row="1"
+                            Grid.Column="3"
+                            Content="Rückwärts"
+                            Command="{Binding StartReverseCommand}"
+                            Classes="reverse"/>
+
+                    <Button Grid.Row="1"
+                            Grid.Column="4"
+                            Content="STOP"
+                            Command="{Binding StopCommand}"
+                            Classes="stop"/>
+
+                    <!-- Zeile 3 -->
+                    <Button Grid.Row="2"
+                            Grid.Column="0"
+                            Content="Raw setzen"
+                            Command="{Binding SetRawCommand}"
+                            Classes="secondary"/>
+
+                    <Button Grid.Row="2"
+                            Grid.Column="1"
+                            Content="RPM setzen"
+                            Command="{Binding SetTargetRpmCommand}"
+                            Classes="primary"/>
+
+                    <Button Grid.Row="2"
+                            Grid.Column="2"
+                            Content="Aktualisieren"
+                            Command="{Binding RefreshNowCommand}"
+                            Classes="primary"/>
+
+                    <Border Grid.Row="2"
+                            Grid.Column="3"
+                            Grid.ColumnSpan="2"
+                            Background="#25303B"
+                            CornerRadius="6"
+                            Padding="10,6">
+                        <TextBlock VerticalAlignment="Center"
+                                   Text="{Binding CommandStatus}"
+                                   Classes="value"
+                                   TextWrapping="Wrap"/>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- optional kleine Reserve unten -->
+        <Border Grid.Row="2"
+                Height="2"
+                Background="Transparent"/>
+    </Grid>
+</UserControl>

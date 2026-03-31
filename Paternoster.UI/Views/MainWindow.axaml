@@ -11,34 +11,62 @@
     Width="1024"
     Height="600"
     MinWidth="900"
-    MinHeight="540">
+    MinHeight="540"
+    Background="#11161C"
+    Foreground="White">
 
-    <DockPanel>
+    <Window.Styles>
+        <Style Selector="Button">
+            <Setter Property="Height" Value="48" />
+            <Setter Property="MinWidth" Value="120" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="#2C3642" />
+            <Setter Property="BorderBrush" Value="#5D6B7A" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="14,8" />
+        </Style>
+
+        <Style Selector="Button:pointerover">
+            <Setter Property="Background" Value="#3A4756" />
+        </Style>
+
+        <Style Selector="Button:pressed">
+            <Setter Property="Background" Value="#1F78D1" />
+        </Style>
+
+        <Style Selector="TextBlock">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+    </Window.Styles>
+
+    <DockPanel Background="#11161C">
         <Border DockPanel.Dock="Top"
-                Background="#20242B"
-                Padding="12">
+                Background="#1B222B"
+                Padding="12"
+                BorderBrush="#3E4A57"
+                BorderThickness="0,0,0,1">
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Content="Home"
-                        Command="{Binding ShowHomeCommand}"
-                        Height="48"
-                        MinWidth="120"/>
+                        Command="{Binding ShowHomeCommand}" />
 
                 <Button Content="Manual"
-                        Command="{Binding ShowManualCommand}"
-                        Height="48"
-                        MinWidth="120"/>
+                        Command="{Binding ShowManualCommand}" />
 
                 <Button Content="Status"
-                        Command="{Binding ShowStatusCommand}"
-                        Height="48"
-                        MinWidth="120"/>
+                        Command="{Binding ShowStatusCommand}" />
+
+                <Button Content="Testbench"
+                        Command="{Binding ShowTestBenchCommand}" />
             </StackPanel>
         </Border>
 
         <Border Margin="12"
                 Padding="8"
-                CornerRadius="8"
-                BorderBrush="#40444B"
+                CornerRadius="10"
+                Background="#1E252D"
+                BorderBrush="#556170"
                 BorderThickness="1">
             <ContentControl Content="{Binding CurrentViewModel}" />
         </Border>
