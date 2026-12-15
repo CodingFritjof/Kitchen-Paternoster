@@ -52,7 +52,8 @@ einen verarbeiteten STOP und Null-Drehzahl (Toleranz 0,1 RPM, Raw=0).
 Fehlende oder falsche Encoderwerte können dabei einen Stillstand vortäuschen.
 Sicheres Jog-Loslassen, Kalibrierung und Referenzfahrt sind nicht implementiert.
 Status: Verbindung, Warnungen und letzte Befehlsmeldung. Globaler Software-STOP
-außerhalb des scrollbar dargestellten Seiteninhalts.
+außerhalb des scrollbar dargestellten Seiteninhalts. Auf kleinen Displays wird
+das Fenster automatisch an die verfügbare Desktopfläche maximiert.
 
 ## Inbetriebnahme
 
