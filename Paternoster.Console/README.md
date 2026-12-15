@@ -1,18 +1,43 @@
 # Console und Hardware-Simulation
 
+## Ohne Raspberry Pi testen
+
 Vom Repository-Wurzelverzeichnis in zwei Terminals:
 ```sh
 python3 Paternoster.Console/simulator.py
 ```
 ```sh
-cd Paternoster.UI
-dotnet run
+PATERNOSTER_MODE=simulation dotnet run --project Paternoster.UI
 ```
-Die UI muss aus dem Projektverzeichnis gestartet werden, damit ihre relativen JSON-Pfade auf tmp/Console und tmp/Ui zeigen. Nur den Testbench verwenden: Home, Manual und Status sind noch Platzhalter (#3). Simulator und realen Kern niemals gleichzeitig auf denselben Pfaden betreiben.
 
-Tests: cd Paternoster.Console && python3 -m unittest -v
+Der Simulator verwendet standardmäßig `tmp/simulation`, das Hardware-Backend
+`tmp`. Beide Prozesse müssen denselben Modus und Datenpfad verwenden.
+Für einen anderen Pfad beim Simulator `--tmp-root /absoluter/pfad` und bei
+der UI zusätzlich `PATERNOSTER_TMP_ROOT=/absoluter/pfad` angeben.
+Der Kopf der Oberfläche zeigt SIMULATION bzw. HARDWARE. Nie zwei Backends
+oder mehrere schreibende UI-Instanzen auf demselben Pfad betreiben.
 
-Keine GPIO-, Modbus- oder sonstigen Python-Pakete erforderlich. Der Simulator verwendet alle 21 gemessenen Low-range-Punkte vom 11.03.2026 (out_rpm_sw), simuliert Rampen, Richtung, signed Encoder-RPM, 2400 Counts/Umdrehung (Annahme), Stop und Bremsen. Kein Z-Kanal. High-range-Messung 24800–32992 zeigt ein Plateau um 21 RPM; der ungemessene Zwischenbereich wird nicht interpoliert. Raw >20 und RPM >21.04 werden abgelehnt. Rampendynamik ist modelliert, nicht gemessen. Fault-Werte der CSV sind nicht als Normalzustand übernommen; optionaler JSON-Befehl simulate_fault. Kein physikalisches Lastmodell.
+1. Testbench oder Manuell auswählen. Auf ONLINE warten.
+2. STOP drücken und auf die Rückmeldung und Null-Drehzahl warten.
+3. Drehzahl einstellen, Start-Richtung wählen oder in Testbench Raw aktivieren.
+4. Während einer laufenden Fahrt kann dort RPM oder Raw geändert werden.
+5. STOP drücken; vor einem Richtungswechsel auf die Anzeige warten.
+6. Simulator beenden: UI zeigt OFFLINE, neue Fahrbefehle sind gesperrt.
 
-## Import des realen Kerns
-Die sieben Originaldateien aus Console.zip gehören in dieses Verzeichnis; Messdaten unter data/. Der zuletzt bearbeitete Backend-Einstieg ist paternoster_testbench_backend.py. Noch offene Befunde: gpio_claim_input statt gpio_claim_alert, Z standardmäßig aktiviert, Port-Erkennung beim Import, absolute Pi-Pfade, alte Befehlsdatei kann beim Start ausgeführt werden, Status nach Shutdown nicht eindeutig offline. Hardwareänderungen separat testen (#1, #2, #3).
+Tests: `cd Paternoster.Console && python3 -m unittest -v`
+
+Keine GPIO-, Modbus- oder sonstigen Python-Pakete erforderlich. Der Simulator verwendet alle 21 gemessenen Low-range-Punkte vom 11.03.2026 (out_rpm_sw), simuliert Rampen, Richtung, signed Encoder-RPM, 2400 Counts/Umdrehung (Annahme), Stop und Bremsen. Kein Z-Kanal. High-range-Messung 24800–32992 zeigt ein Plateau um 21 RPM; der ungemessene Zwischenbereich wird nicht interpoliert. Raw >20 und RPM >21.04 werden abgelehnt. Rampendynamik ist modelliert, nicht gemessen. Fault-Werte der CSV sind nicht als Normalzustand übernommen. Kein physikalisches Lastmodell.
+
+## Hardware-Backend
+
+Einstieg: `paternoster_testbench_backend.py` mit der vorhandenen Python-venv auf dem Pi.
+Standardpfad: `~/paternoster/tmp`; abweichend: `PATERNOSTER_TMP_ROOT` für Backend und UI.
+UI und Console gemeinsam aktualisieren: Nicht-STOP-Befehle benötigen die
+aktuelle Backend-Sitzungs-ID, eine Befehls-ID und einen gültigen UTC-Zeitstempel.
+Alte UI-Versionen können deshalb nicht mehr starten.
+
+Die eigentliche GPIO-/Motorsteuerung bleibt unverändert. Encoder/Z-Kanal,
+Port-Erkennung, Watchdog, sichere Zustandsmaschine und Hardware-Abschaltung
+sind weiterhin offen (#1, #2). Bis zur Prüfung nur beaufsichtigte
+Inbetriebnahme. Der Software-STOP hängt von Dateisystem und Backend ab,
+eine Quittierung bestätigt keine physische Abschaltung.

@@ -1,63 +1,41 @@
-<UserControl
-    xmlns="https://github.com/avaloniaui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:vm="using:Paternoster.Ui.ViewModels"
-    mc:Ignorable="d"
-    x:Class="Paternoster.Ui.Views.HomeView"
-    x:DataType="vm:HomeViewModel">
-
-    <Grid RowDefinitions="Auto,Auto,*" Margin="12">
-        <TextBlock Text="{Binding Title}"
-                   FontSize="30"
-                   FontWeight="Bold" />
-
-        <TextBlock Grid.Row="1"
-                   Margin="0,8,0,0"
-                   Text="{Binding SystemStatus}"
-                   FontSize="16" />
-
-        <Grid Grid.Row="2"
-              Margin="0,24,0,0"
-              ColumnDefinitions="*,*"
-              RowDefinitions="Auto,Auto,Auto"
-              ColumnSpacing="16"
-              RowSpacing="16">
-
-            <Button Grid.Row="0" Grid.Column="0"
-                    Content="Referenzfahrt"
-                    Command="{Binding HomeAllCommand}"
-                    Height="72"/>
-
-            <Button Grid.Row="0" Grid.Column="1"
-                    Content="STOP"
-                    Command="{Binding StopAllCommand}"
-                    Height="72"/>
-
-            <Button Grid.Row="1" Grid.Column="0"
-                    Content="Fach 1"
-                    Command="{Binding MoveToSlotCommand}"
-                    CommandParameter="1"
-                    Height="72"/>
-
-            <Button Grid.Row="1" Grid.Column="1"
-                    Content="Fach 2"
-                    Command="{Binding MoveToSlotCommand}"
-                    CommandParameter="2"
-                    Height="72"/>
-
-            <Button Grid.Row="2" Grid.Column="0"
-                    Content="Fach 3"
-                    Command="{Binding MoveToSlotCommand}"
-                    CommandParameter="3"
-                    Height="72"/>
-
-            <Button Grid.Row="2" Grid.Column="1"
-                    Content="Fach 4"
-                    Command="{Binding MoveToSlotCommand}"
-                    CommandParameter="4"
-                    Height="72"/>
-        </Grid>
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Paternoster.Ui.ViewModels"
+             x:Class="Paternoster.Ui.Views.HomeView"
+             x:DataType="vm:HomeViewModel">
+    <Grid ColumnDefinitions="3*,2*" ColumnSpacing="8">
+        <Border Classes="card">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Fächer" Classes="heading"/>
+                <TextBlock Text="Fachwahl noch nicht verfügbar: Referenzfahrt und Positionssteuerung fehlen im Backend." Classes="hint"/>
+                <ItemsControl ItemsSource="{Binding Slots}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SlotInfo">
+                            <Border Classes="slot">
+                                <TextBlock Text="{Binding Name}" Classes="value" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding SlotConfigurationInfo}" Classes="label" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="card">
+            <StackPanel Spacing="8">
+                <TextBlock Text="System" Classes="heading"/>
+                <TextBlock Text="{Binding Backend.MovementText}" Classes="value" TextWrapping="Wrap"/>
+                <TextBlock Text="Treiber · U/min" Classes="label"/>
+                <TextBlock Text="{Binding Backend.DriverRpm}" Classes="metric"/>
+                <TextBlock Text="Aktuelles Fach: unbekannt" TextWrapping="Wrap"/>
+                <TextBlock Text="Zielfach: nicht verfügbar" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Backend.ConnectionText}" Classes="label" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Backend.FaultText}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

@@ -6,6 +6,6 @@ public partial class StatusView : UserControl
 {
     public StatusView()
     {
-        //InitializeComponent();
+        InitializeComponent();
     }
 }

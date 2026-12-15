@@ -1,0 +1,96 @@
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from uuid import uuid4
+
+from bridge_protocol import CommandSession
+
+
+def command(action, session, age=0, **extra):
+    return dict(Action=action, SessionId=session, CommandId=uuid4().hex,
+                TimestampUtc=(datetime.now(timezone.utc)-timedelta(seconds=age)).isoformat(),
+                Wr8005=5, TargetOutputRpm=6, **extra)
+
+
+class ProtocolTests(unittest.TestCase):
+    def test_valid_id_and_duplicate(self):
+        session = CommandSession()
+        cmd = command("start_forward", session.id)
+        session.begin(cmd)
+        self.assertEqual(session.snapshot()["LastCommandId"], cmd["CommandId"])
+        with self.assertRaises(ValueError):
+            session.begin(cmd)
+
+    def test_wrong_session_and_stale(self):
+        session = CommandSession()
+        for cmd in [command("start_forward", "old"), command("start_forward", session.id, 10),
+                    {"Action": "start_forward"}]:
+            with self.assertRaises(ValueError):
+                session.begin(cmd)
+
+    def test_stop_without_session(self):
+        session = CommandSession()
+        session.begin({"Action": "stop"})
+
+
+class SimulatorProcessTests(unittest.TestCase):
+    def test_roundtrip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            status = root/"Console"/"paternoster_status.json"
+            target = root/"Ui"/"paternoster_command.json"
+            target.parent.mkdir()
+            # A movement request already on disk must not be replayed.
+            target.write_text(json.dumps(command("start_forward", "old")))
+            proc = subprocess.Popen([sys.executable, str(Path(__file__).with_name("simulator.py")),
+                                     "--tmp-root", str(root)], stdout=subprocess.DEVNULL)
+            def wait_for(predicate):
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    try:
+                        data = json.loads(status.read_text())
+                        if predicate(data):
+                            return data
+                    except FileNotFoundError:
+                        pass
+                    time.sleep(.025)
+                self.fail("Snapshot not observed")
+            def send(action, session, age=0):
+                cmd = command(action, session, age)
+                tmp = target.with_suffix(".tmp")
+                tmp.write_text(json.dumps(cmd))
+                os.replace(tmp, target)
+                return wait_for(lambda data: data.get("LastCommandId") == cmd["CommandId"])
+            try:
+                first = wait_for(lambda d: d["BackendState"] == "online")
+                session = first["SessionId"]
+                self.assertEqual(first["DriverOutputRpm"], 0)
+                bad = send("start_forward", "different-session")
+                self.assertEqual(bad["LastCommandResult"], "error")
+                self.assertEqual(bad["DriverOutputRpm"], 0)
+                stale = send("start_forward", session, 10)
+                self.assertEqual(stale["LastCommandResult"], "error")
+                self.assertEqual(send("start_forward", session)["LastCommandResult"], "ok")
+                wait_for(lambda d: d["EncoderRpm"] > 1)
+                # STOP is valid even if the UI no longer knows the current session.
+                self.assertEqual(send("stop", "different-session")["LastCommandResult"], "ok")
+                wait_for(lambda d: d["DriverOutputRpm"] == 0 and d["Wr8005"] == 0)
+                self.assertEqual(send("start_reverse", session)["LastCommandResult"], "ok")
+                wait_for(lambda d: d["EncoderRpm"] < -1)
+                self.assertEqual(send("stop", session)["LastCommandResult"], "ok")
+                wait_for(lambda d: d["DriverOutputRpm"] == 0)
+            finally:
+                proc.send_signal(signal.SIGINT)
+                proc.wait(timeout=5)
+            self.assertEqual(json.loads(status.read_text())["BackendState"], "offline")
+
+
+if __name__ == "__main__":
+    unittest.main()
