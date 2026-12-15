@@ -50,7 +50,7 @@ public sealed class BackendClient
         return result ?? throw new JsonException("Leerer Snapshot");
     }
 
-    public async Task WriteAsync(string action, int raw, decimal rpm, DateTimeOffset timestamp, string commandId, string? sessionId)
+    public async Task WriteAsync(string action, int raw, decimal rpm, DateTimeOffset timestamp, string commandId, string? sessionId, int? slotNumber = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(CommandFile)!);
         // Same filesystem, atomic replacement; never expose a half-written JSON document.
@@ -59,7 +59,7 @@ public sealed class BackendClient
         {
             var json = JsonSerializer.Serialize(new
             {
-                Action = action, Wr8005 = raw, TargetOutputRpm = rpm, TimestampUtc = timestamp, CommandId = commandId, SessionId = sessionId
+                Action = action, Wr8005 = raw, TargetOutputRpm = rpm, TimestampUtc = timestamp, CommandId = commandId, SessionId = sessionId, SlotNumber = slotNumber
             }, JsonOptions);
             await File.WriteAllTextAsync(temp, json);
             File.Move(temp, CommandFile, overwrite: true);
@@ -92,4 +92,57 @@ public sealed class BackendSnapshot
     public string? SessionId { get; init; }
     public string? LastCommandId { get; init; }
     public string? LastCommandResult { get; init; }
+    public CarouselSnapshot? Carousel { get; init; }
+    public string? ConfigurationError { get; init; }
 }
+
+// The physical backend does not currently publish this optional object.
+public sealed class CarouselSnapshot
+{
+    public double? Turns { get; init; }
+    public string[]? Slots { get; init; }
+    public int? DoorSlot { get; init; }
+    public int DoorCount { get; init; } = 1;
+    public int?[]? DoorSlots { get; init; }
+    // Read older single-door snapshots as well.
+    public int?[] AccessSlots => DoorSlots ?? new int?[] { DoorSlot };
+    public int? TargetSlot { get; init; }
+    public bool? Moving { get; init; }
+    public bool? CanSelect { get; init; }
+    public bool? ReadyAtDoor { get; init; }
+    public double? RevsPerLoop { get; init; }
+
+    public bool IsValid
+    {
+        get
+        {
+            if (Turns is not double turns || !double.IsFinite(turns) ||
+                Slots is not { Length: >= 1 and <= 32 } || Moving is null ||
+                CanSelect is null || ReadyAtDoor is null ||
+                RevsPerLoop is not double ratio || !double.IsFinite(ratio) || ratio < .25 || ratio > 100)
+                return false;
+            foreach (var name in Slots)
+                if (string.IsNullOrWhiteSpace(name) || name.Length > 40) return false;
+            var access = AccessSlots;
+            if (DoorCount is < 1 or > 2 || DoorCount > Slots.Length || access.Length != DoorCount ||
+                access[0] != DoorSlot) return false;
+            for (var i = 0; i < access.Length; i++)
+            {
+                if (access[i] is int door && (door < 1 || door > Slots.Length)) return false;
+                if (i > 0 && (access[i - 1] is int previous ? access[i] != previous % Slots.Length + 1 : access[i] != null))
+                    return false;
+            }
+            if (TargetSlot is int target && (target < 1 || target > Slots.Length)) return false;
+            if (CanSelect == true && (Moving == true || TargetSlot != null)) return false;
+            return ReadyAtDoor != true || (CanSelect == true && System.Array.TrueForAll(access, slot => slot != null));
+        }
+    }
+
+    public bool IsAtDoor(int number) => System.Array.IndexOf(AccessSlots, (int?)number) >= 0;
+
+    public string SlotName(int? number) => number is int index && Slots != null &&
+        index >= 1 && index <= Slots.Length ? Slots[index - 1] : "—";
+}
+
+// Session identity allows a diagram to snap rather than animate across a restart.
+public sealed record CarouselFrame(string SessionId, CarouselSnapshot Position, bool DoorReady);

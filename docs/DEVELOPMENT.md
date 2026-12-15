@@ -8,7 +8,7 @@ Ziel: motorisiertes Umlaufregal für hohe Küchenräume, bedienbar über einen l
 
 - `master`: Avalonia-Oberfläche, Python-Hardwarekern, Simulator, Messdaten und Doku.
 - `main`: öffentliche Einstiegsseite; Hauptbranch-Konsolidierung bleibt offen (#6).
-- Die neueren Fachumlauf- und Einstellungsfunktionen sind in PR #10 dokumentiert.
+- Diese Fassung auf `feature/4-carousel-settings` enthält die Erweiterungen aus PR #10.
 - UI: .NET 10, Avalonia 11.3.12, CommunityToolkit.Mvvm 8.2.1.
 
 ## Architektur
@@ -40,11 +40,42 @@ Die UI übernimmt keine direkte Hardwaresteuerung. Sicherheitsfunktionen müssen
 
 ## Bedienung
 
-Fächer: konfigurierte Namen, Systemzustand, noch keine automatische Fahrt.
-Optional kann unter `tmp/Ui/slots.json` (Simulation: `tmp/simulation/Ui/slots.json`)
-ein JSON-Array mit 1–32 Namen stehen, zum Beispiel `["Tassen","Teller","Vorräte"]`.
-Wird beim Start gelesen. Ohne Datei werden vier Beispiel-Fächer angezeigt.
-Aktuelles/Zielfach bleiben ausdrücklich unbekannt, bis #4 umgesetzt ist.
+Fächer: animierter Umlauf, Türpunkt, Zielfach und Fachwahl **in der Simulation**.
+Unter **Status → Einstellungen** werden 1–32 Fächer (Standard 8), ein oder zwei
+Türpositionen, Fachnamen und die Modellübersetzung eingestellt. Die UI speichert
+`carousel_settings.json` atomar im jeweiligen `Ui/`-Laufzeitverzeichnis mit
+`SlotCount`, `DoorCount`, `SlotNames`, `RevsPerLoop`. Der Simulator liest die
+Datei beim Start und übernimmt Änderungen ausschließlich im Stillstand. Ungültige
+Dateien werden gemeldet, das bisherige Modell bleibt aktiv. Bei einer geänderten
+Fachanzahl oder Übersetzung wird der simulierte Ursprung zurückgesetzt.
+Ein altes `slots.json` wird als Migrationspfad gelesen, solange keine neue
+Konfiguration existiert. Auf echter Hardware bleibt die Position unbekannt,
+bis Referenzfahrt und Kalibrierung umgesetzt sind (#4); Einstellungen sind dort
+nur Metadaten, keine Motorregister oder Türfreigabe.
+Die Konfiguration bei einem rsync mit `--delete` schützen.
+
+### Simulationspositionen
+
+Das optionale Statusobjekt `Carousel` enthält `Turns` (vorzeichenbehaftete,
+nicht begrenzte Umläufe relativ zum Start), `Slots` (Namen in Reihenfolge),
+`DoorSlot` (erste Tür, kompatibel), `DoorCount`, `DoorSlots` (1-basierte Fachnummer je Tür oder null), `TargetSlot` (1-basiert oder null),
+`Moving`, `CanSelect`, `ReadyAtDoor` und `RevsPerLoop`.
+Nur der Simulator sendet diese Daten. Das UI interpoliert zwischen empfangenen
+Umlaufpositionen, ohne sie über den letzten Snapshot hinaus fortzuschreiben.
+Bei Offline-/Sitzungswechsel verwirft es die Animation. Tür 1 liegt im Schema am unteren vorderen Strang. Tür 2 liegt eine Fachteilung weiter; bei sehr kleinen Fachzahlen ist das Schema rein logisch. Das ist keine mechanische Zeichnung. Der geplante reale Schrank besitzt zwei nebeneinanderliegende Türen; das Modell der zwei vertikal versetzten Öffnungen muss später entsprechend angepasst werden.
+
+`move_to_slot` mit `SlotNumber` ist ein zusätzlicher **reiner Simulationsbefehl**
+mit derselben Sitzungs-/ACK-Hülle. Die Fachwahl wird nur im Simulationsmodus
+angeboten. Der Simulator berechnet die Position aus den integrierten Counts
+und einer Modellübersetzung (`--revs-per-loop`, Standard 2). Fach 1 steht initial
+an Tür 1; bei zwei Türen steht Fach 2 eine Fachteilung weiter an Tür 2. Positive Bewegung läuft im Schema vorne nach oben. Der kürzeste
+Weg zu einer der konfigurierten Türen wird gewählt; bei Gleichstand vorwärts. Die Drehzahl wird
+vor dem Ziel im Modell begrenzt, der letzte Integrationsschritt wird auf das
+Ziel geklemmt. Das entspricht keinem vermessenen realen Bremsverhalten.
+`DoorSlots` ist nur innerhalb ±6 % eines Fachabstands befüllt. `ReadyAtDoor`
+gilt nur, wenn alle konfigurierten Öffnungen im ruhenden, fehlerfreien Modell ausgerichtet sind. STOP und Fehler löschen das
+Fahrtziel. Simulationsneustart setzt den Ursprung zurück. Keine tatsächliche
+Türentriegelung oder Referenzfahrt; die reale Motoransteuerung bleibt unverändert.
 
 Manuell: RPM (0,5–20), Fahrtrichtung, laufende Fahrt bis STOP. Testbench: zusätzlich
 Raw 1–20 (gemessener Low-range-Bereich), Soll-/Treiber-/Encoder-RPM, Counts und
@@ -69,7 +100,7 @@ Aktueller Hardwarekern hat offene GPIO- und Sicherheitsbefunde (#1, #2).
 UI aus Paternoster.UI auf Entwicklungsrechner veröffentlichen:
 `dotnet publish -c Release -r linux-arm64 --self-contained true`
 Nur bei 64-Bit-Pi-OS; Architektur vorher mit uname -m prüfen. Aus lokaler grafischer
-Sitzung starten. Beide Backend-Dateien und die UI zusammen deployen.
+Sitzung starten. Backend-Module und UI zusammen deployen.
 
 ## GUI-Prüfliste
 
@@ -79,7 +110,8 @@ Sitzung starten. Beide Backend-Dateien und die UI zusammen deployen.
 4. Kontrast normal, gedrückt, Hover und deaktiviert prüfen.
 5. Simulierte Fahrt, STOP, Gegenrichtung, Raw-/RPM-Änderung, Offline,
    Neustart und fehlerhafte Statusdatei prüfen. Keine echten Motorbefehle beim Sim-Test.
-6. Hardware erst getrennt und beaufsichtigt prüfen; Encoder und physische
+6. Fachwahl mit mindestens vier Namen, Bewegung über Umlaufgrenze, STOP zwischen Fächern, Zielankunft und Neustart kontrollieren.
+7. Hardware erst getrennt und beaufsichtigt prüfen; Encoder und physische
    Schutzmaßnahmen sind noch nicht verifiziert.
 
 ## Zielzustand

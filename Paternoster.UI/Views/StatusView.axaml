@@ -6,7 +6,10 @@
     <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
         <Border Classes="card">
             <StackPanel Spacing="8">
-                <TextBlock Text="Verbindung" Classes="heading"/>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBlock Text="Verbindung" Classes="heading" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Content="Einstellungen" Command="{Binding ShowSettingsCommand}" Classes="primary"/>
+                </Grid>
                 <TextBlock Text="{Binding Backend.HealthText}" Classes="value"/>
                 <TextBlock Text="{Binding Backend.ConnectionText}" TextWrapping="Wrap"/>
                 <TextBlock Text="Letzter Snapshot (lokale Zeit)" Classes="label"/>
