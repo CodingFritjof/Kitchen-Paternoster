@@ -1,5 +1,9 @@
 # Console und Hardware-Simulation
 
+[Projektübersicht](../README.md) · [Architektur](../docs/ARCHITECTURE.md) · [Technische Details](../docs/DEVELOPMENT.md)
+
+Diese Anleitung gilt für den Entwicklungsstand auf `master`. Animierter Fachumlauf und Schrank-Einstellungen sind in PR #10 verfügbar.
+
 ## Ohne Raspberry Pi testen
 
 Vom Repository-Wurzelverzeichnis in zwei Terminals:
