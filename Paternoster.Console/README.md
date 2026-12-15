@@ -1,5 +1,7 @@
 # Console und Hardware-Simulation
 
+[Projektübersicht](../README.md) · [Architektur](../docs/ARCHITECTURE.md) · [Technische Details](../docs/DEVELOPMENT.md)
+
 ## Ohne Raspberry Pi testen
 
 Vom Repository-Wurzelverzeichnis in zwei Terminals:
@@ -30,8 +32,8 @@ Unter **Status → Einstellungen** sind Fachanzahl (1–32, Standard 8), eine od
 zwei Türen, Fachnamen und die Modellübersetzung einstellbar. Speichern übernimmt
 die Einstellungen im Simulator automatisch im Stillstand; geänderte
 Fachanzahl/Übersetzung setzt den simulierten Ursprung auf Fach 1 zurück.
-Bei zwei Türen liegen zwei benachbarte Fachöffnungen im Abstand eines
-Fachplatzes. Beide Fächer können gleichzeitig ausgerichtet sein. Die Fachwahl
+Im aktuellen Simulationsmodell liegen zwei benachbarte Öffnungen im Abstand eines
+Fachplatzes vertikal versetzt. Der reale Schrank soll zwei nebeneinanderliegende Türen haben; die Abbildung wird später angepasst. Beide Fächer können gleichzeitig ausgerichtet sein. Die Fachwahl
 fährt die kürzeste Strecke zu einer der beiden Türen.
 
 Die Konfiguration wird atomar unter `tmp/simulation/Ui/carousel_settings.json`

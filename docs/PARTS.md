@@ -1,23 +1,38 @@
-# Teileliste (BOM)
+# Teileliste
 
-Arbeitsstand aus Projektgesprächen; keine vollständige Inventur. Mengen mit ? und technische Daten sind zu bestätigen. Keine Preise geschätzt.
+[Zur Projektübersicht](../README.md) · [Architektur](ARCHITECTURE.md)
 
-| Bereich | Bauteil | Menge | Spezifikation / Status |
-|---|---|---:|---|
-| Steuerung | Raspberry Pi 3 B+ | 1 | vorhanden |
-| Bedienung | Touchdisplay / Bildschirm | 1 | vorhanden, Modell und Auflösung prüfen |
-| Antrieb | Motorcontroller | 1 | BLD-510B, RS485/Modbus |
-| Antrieb | Motor mit ggf. Getriebe | 1 | Modell, Leistung, Übersetzung offen |
-| Kommunikation | RS485-Schnittstelle | ? | Modell und Anschluss offen |
-| Sensorik | Inkrementalencoder | 1 | ASIN B08QS2JCF6, A/B, kein Z laut Anschlussbeschreibung; 600 PPR und Ausgangstyp prüfen |
-| Sensorik | Logikpegelwandler | 1 | vorhanden, Typ und HV/LV-Anschluss prüfen |
-| Mechanik | Rollenkette | 2 | 08B-1, Länge offen |
-| Mechanik | Kettenräder | ? | ca. 60 Zähne laut bisheriger Planung |
-| Mechanik | Achsen | ? | ca. 15 mm Durchmesser |
-| Mechanik | Lager, Fachaufhängungen, Rahmen, Befestigungen | ? | Maße und Auslegung offen |
-| Versorgung | Netzteile, Leitungen, Sicherungen | ? | Spannungen, Strom und Dimensionierung offen |
-| Sicherheit | Referenzsensor | ? | geplant, Typ offen |
-| Sicherheit | Unabhängige Abschaltung, Schutz gegen Quetschen/Eingriff | ? | erforderlich, Auslegung offen |
+Die Liste dokumentiert den bisherigen Planungs- und Teststand. Sie ist noch keine vollständige Einkaufsliste; offene Maße, Mengen und elektrische Kenndaten müssen vor der Bestellung bzw. Inbetriebnahme geprüft werden.
 
-## Ergänzen
-Hersteller, Artikelnummer, Bezugsquelle, Stückpreis, tatsächliche Menge, Abmessungen, Datenblatt und Einbaustatus. Mechanische Tragfähigkeit und elektrische Schutzmaßnahmen vor Betrieb prüfen.
+## Steuerung und Antrieb
+
+| Bauteil | Anzahl | Stand |
+| --- | ---: | --- |
+| Raspberry Pi 3 B+ | 1 | Vorhanden |
+| Touchdisplay | 1 | Vorhanden, Modell/Auflösung noch dokumentieren |
+| BLD-510B Motorcontroller | 1 | RS485/Modbus, Testbetrieb |
+| Motor mit ggf. Getriebe | 1 | Modell, Leistung und Übersetzung ergänzen |
+| RS485-Schnittstelle | Offen | Modell und Anschluss ergänzen |
+| Inkrementalencoder | 1 | ASIN B08QS2JCF6; A/B, kein Z-Signal laut Anschlussbeschreibung; 600 PPR zu prüfen |
+| Logikpegelwandler | 1 | Vorhanden, Typ und Anschluss zu prüfen |
+
+## Mechanik
+
+| Bauteil | Anzahl | Stand |
+| --- | ---: | --- |
+| Fächer | 8 | Geplante Standardanzahl, später konfigurierbar |
+| Türen | 1 oder 2 | Bei zwei Türen nebeneinander; Mechanik und Öffnungen noch auszulegen |
+| Rollenketten 08B-1 | 2 | Länge und Befestigung klären |
+| Kettenräder | Offen | Ca. 60 Zähne laut bisheriger Planung |
+| Achsen | Offen | Ca. 15 mm Durchmesser geplant |
+| Lager, Fachaufhängungen, Rahmen und Befestigungen | Offen | Maße und Tragfähigkeit klären |
+
+## Versorgung und Sicherheit
+
+| Bauteil | Anzahl | Stand |
+| --- | ---: | --- |
+| Netzteile, Leitungen, Sicherungen | Offen | Technische Auslegung und Dimensionierung |
+| Referenzsensor | Offen | Geplant, Typ noch nicht festgelegt |
+| Unabhängige Abschaltung und Eingriff-/Quetschschutz | Offen | Erforderlich, Auslegung und Prüfung stehen aus |
+
+Hersteller, Artikelnummern, Bezugsquellen, Stückpreise und endgültige Mengen werden nach der technischen Festlegung ergänzt.
