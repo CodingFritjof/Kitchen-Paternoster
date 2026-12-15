@@ -38,34 +38,39 @@ Die UI übernimmt keine direkte Hardwaresteuerung. Sicherheitsfunktionen müssen
 ## Bedienung
 
 Fächer: animierter Umlauf, Türpunkt, Zielfach und Fachwahl **in der Simulation**.
-Optional kann unter `tmp/Ui/slots.json` (Simulation: `tmp/simulation/Ui/slots.json`)
-ein JSON-Array mit 1–32 Namen stehen, zum Beispiel `["Tassen","Teller","Vorräte"]`.
-Der Simulator liest die Datei beim Start und liefert die autoritative Fachliste.
-Ohne Datei werden vier Beispiel-Fächer simuliert. Auf echter Hardware bleibt
-die Position unbekannt, bis Referenzfahrt und Kalibrierung umgesetzt sind (#4).
+Unter **Status → Einstellungen** werden 1–32 Fächer (Standard 8), ein oder zwei
+Türpositionen, Fachnamen und die Modellübersetzung eingestellt. Die UI speichert
+`carousel_settings.json` atomar im jeweiligen `Ui/`-Laufzeitverzeichnis mit
+`SlotCount`, `DoorCount`, `SlotNames`, `RevsPerLoop`. Der Simulator liest die
+Datei beim Start und übernimmt Änderungen ausschließlich im Stillstand. Ungültige
+Dateien werden gemeldet, das bisherige Modell bleibt aktiv. Bei einer geänderten
+Fachanzahl oder Übersetzung wird der simulierte Ursprung zurückgesetzt.
+Ein altes `slots.json` wird als Migrationspfad gelesen, solange keine neue
+Konfiguration existiert. Auf echter Hardware bleibt die Position unbekannt,
+bis Referenzfahrt und Kalibrierung umgesetzt sind (#4); Einstellungen sind dort
+nur Metadaten, keine Motorregister oder Türfreigabe.
+Die Konfiguration bei einem rsync mit `--delete` schützen.
 
 ### Simulationspositionen
 
 Das optionale Statusobjekt `Carousel` enthält `Turns` (vorzeichenbehaftete,
 nicht begrenzte Umläufe relativ zum Start), `Slots` (Namen in Reihenfolge),
-`DoorSlot` und `TargetSlot` (1-basiert, null falls kein Fach an der Tür/kein Ziel),
+`DoorSlot` (erste Tür, kompatibel), `DoorCount`, `DoorSlots` (1-basierte Fachnummer je Tür oder null), `TargetSlot` (1-basiert oder null),
 `Moving`, `CanSelect`, `ReadyAtDoor` und `RevsPerLoop`.
 Nur der Simulator sendet diese Daten. Das UI interpoliert zwischen empfangenen
 Umlaufpositionen, ohne sie über den letzten Snapshot hinaus fortzuschreiben.
-Bei Offline-/Sitzungswechsel verwirft es die Animation. Der Türpunkt liegt im
-Schema am unteren vorderen Strang; das ist eine Visualisierungsannahme, keine
-mechanische Zeichnung.
+Bei Offline-/Sitzungswechsel verwirft es die Animation. Tür 1 liegt im Schema am unteren vorderen Strang. Tür 2 liegt eine Fachteilung weiter; bei sehr kleinen Fachzahlen ist das Schema rein logisch. Das ist keine mechanische Zeichnung.
 
 `move_to_slot` mit `SlotNumber` ist ein zusätzlicher **reiner Simulationsbefehl**
 mit derselben Sitzungs-/ACK-Hülle. Die Fachwahl wird nur im Simulationsmodus
 angeboten. Der Simulator berechnet die Position aus den integrierten Counts
 und einer Modellübersetzung (`--revs-per-loop`, Standard 2). Fach 1 steht initial
-an der Tür, positive Bewegung läuft im Schema vorne nach oben. Der kürzeste
-Weg wird gewählt; bei genau einem halben Umlauf vorwärts. Die Drehzahl wird
+an Tür 1; bei zwei Türen steht Fach 2 eine Fachteilung weiter an Tür 2. Positive Bewegung läuft im Schema vorne nach oben. Der kürzeste
+Weg zu einer der konfigurierten Türen wird gewählt; bei Gleichstand vorwärts. Die Drehzahl wird
 vor dem Ziel im Modell begrenzt, der letzte Integrationsschritt wird auf das
 Ziel geklemmt. Das entspricht keinem vermessenen realen Bremsverhalten.
-`DoorSlot` ist nur innerhalb ±6 % eines Fachabstands gesetzt. `ReadyAtDoor`
-gilt nur im ruhenden, fehlerfreien Modell. STOP und Fehler löschen das
+`DoorSlots` ist nur innerhalb ±6 % eines Fachabstands befüllt. `ReadyAtDoor`
+gilt nur, wenn alle konfigurierten Öffnungen im ruhenden, fehlerfreien Modell ausgerichtet sind. STOP und Fehler löschen das
 Fahrtziel. Simulationsneustart setzt den Ursprung zurück. Keine tatsächliche
 Türentriegelung oder Referenzfahrt; die reale Motoransteuerung bleibt unverändert.
 

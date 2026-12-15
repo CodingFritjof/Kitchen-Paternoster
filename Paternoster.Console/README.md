@@ -24,18 +24,30 @@ Weg und fährt das Fach mit modellierter Beschleunigung/Abbremsung zur Tür.
 Im Schema bewegen sich die Fächer auch beim manuellen Vorwärts-/Rückwärtslauf.
 Die Türanzeige nennt nur ein wirklich im Modell ausgerichtetes Fach; zwischen den
 Fächern bleibt sie leer. STOP bricht die Fachfahrt ab. Nach einem Neustart startet
-die Simulation wieder mit Fach 1 an der Tür. Keine reale Türfreigabe!
+die Simulation wieder mit Fach 1 an Tür 1 (bei zwei Türen zusätzlich Fach 2 an Tür 2). Keine reale Türfreigabe!
 
-Fachnamen unter `tmp/simulation/Ui/slots.json` konfigurieren, z. B.:
+Unter **Status → Einstellungen** sind Fachanzahl (1–32, Standard 8), eine oder
+zwei Türen, Fachnamen und die Modellübersetzung einstellbar. Speichern übernimmt
+die Einstellungen im Simulator automatisch im Stillstand; geänderte
+Fachanzahl/Übersetzung setzt den simulierten Ursprung auf Fach 1 zurück.
+Bei zwei Türen liegen zwei benachbarte Fachöffnungen im Abstand eines
+Fachplatzes. Beide Fächer können gleichzeitig ausgerichtet sein. Die Fachwahl
+fährt die kürzeste Strecke zu einer der beiden Türen.
+
+Die Konfiguration wird atomar unter `tmp/simulation/Ui/carousel_settings.json`
+gespeichert (Hardware-Modus: `tmp/Ui/carousel_settings.json`, nur Metadaten).
+Beispiel:
 ```json
-["Tassen", "Teller", "Gläser", "Vorräte", "Schüsseln", "Vorrat"]
+{"SlotCount": 8, "DoorCount": 2, "SlotNames": ["Tassen", "Teller", "Gläser", "Vorräte", "Schüsseln", "Besteck", "Töpfe", "Sonstiges"], "RevsPerLoop": 2}
 ```
-Der Simulator liest die Datei beim Start (1–32 Fächer, Standard: vier). Die UI
-übernimmt die Namen und Positionen aus dem Backend. Der Faktor
-`--revs-per-loop 2` ist die angenommene Anzahl Abtriebsumdrehungen pro vollem
-Umlauf und kann für die Simulation geändert werden (0,25–100; Standard 2).
-Das Modell setzt 2400 simulierte Counts je Abtriebsumdrehung voraus. Diese
-Annahmen sind **nicht** für die tatsächlich vorhandene Mechanik kalibriert.
+Ältere `slots.json`-Dateien werden beim Start weiterhin gelesen, solange keine
+neue Einstellungsdatei existiert. Vorhandene Fachnamen bleiben so erhalten.
+`--revs-per-loop 2` überschreibt die Übersetzung beim Start; nach Speichern
+übernimmt der Simulator die eingestellte Übersetzung. Die beiden Türpositionen
+sind Modellannahmen und keine realen Sensoren oder Türfreigaben. Die Mechanik
+und die tatsächliche Übersetzung müssen noch kalibriert werden.
+Bei Deployment `tmp/` vom löschenden rsync ausschließen oder die Konfiguration
+separat sichern.
 
 ### Manuell und Testbench
 
