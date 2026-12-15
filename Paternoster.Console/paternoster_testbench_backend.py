@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from pathlib import Path
+from bridge_protocol import CommandSession
 from typing import Optional
 
 try:
@@ -29,7 +30,7 @@ from motor_console import (
 # Pfade für UI-Bridge
 # --------------------------------------------------
 HOME = Path.home()
-TMP_ROOT = HOME / "paternoster" / "tmp"
+TMP_ROOT = Path(os.environ["PATERNOSTER_TMP_ROOT"]).expanduser().resolve() if os.environ.get("PATERNOSTER_TMP_ROOT") else HOME / "paternoster" / "tmp"
 STATUS_FILE = TMP_ROOT / "Console" / "paternoster_status.json"
 COMMAND_FILE = TMP_ROOT / "Ui" / "paternoster_command.json"
 
@@ -163,6 +164,7 @@ class UiBridgeBackend:
         self.driver = BLD510B(PORT, BAUDRATE, DEVICE_ID, self.driver_state)
         self.running = True
         self.last_command_mtime = None
+        self.session = CommandSession()
         self.last_counts = 0
         self.last_sample_time = time.time()
         self.encoder_rpm = 0.0
@@ -176,6 +178,11 @@ class UiBridgeBackend:
         STATUS_FILE.parent.mkdir(parents=True, exist_ok=True)
         COMMAND_FILE.parent.mkdir(parents=True, exist_ok=True)
 
+        # Do not execute a movement request left behind by a previous process.
+        try:
+            self.last_command_mtime = COMMAND_FILE.stat().st_mtime_ns
+        except FileNotFoundError:
+            self.last_command_mtime = None
         self.encoder.start()
         self.driver.connect()
 
@@ -269,6 +276,7 @@ class UiBridgeBackend:
                 "Warnings": [],
             }
 
+        payload.update(self.session.snapshot(), Simulation=False)
         atomic_write_text(STATUS_FILE, json.dumps(payload, indent=2, ensure_ascii=False))
 
     def handle_command(self) -> None:
@@ -286,15 +294,17 @@ class UiBridgeBackend:
 
         try:
             cmd = json.loads(raw)
+            if not isinstance(cmd, dict):
+                raise ValueError("JSON-Objekt erwartet")
         except Exception as ex:
             self.last_command_info = f"Ungültiges JSON: {ex}"
             return
 
         action = str(cmd.get("Action") or cmd.get("action") or "").strip().lower()
-        wr_8005 = int(cmd.get("Wr8005") or cmd.get("wr8005") or 0)
-        target_rpm = float(cmd.get("TargetOutputRpm") or cmd.get("targetOutputRpm") or 0.0)
-
         try:
+            self.session.begin(cmd)
+            wr_8005 = 0 if action == "stop" else int(cmd.get("Wr8005") or cmd.get("wr8005") or 0)
+            target_rpm = 0.0 if action == "stop" else float(cmd.get("TargetOutputRpm") or cmd.get("targetOutputRpm") or 0.0)
             if action == "start_forward":
                 self.driver.set_forward()
                 if target_rpm > 0:
@@ -341,8 +351,10 @@ class UiBridgeBackend:
                 self.driver.set_mode_communication()
                 self.last_command_info = "init_driver"
             else:
-                self.last_command_info = f"Unbekannter Befehl: {action or '<leer>'}"
+                raise ValueError(f"Unbekannter Befehl: {action or '<leer>'}")
+            self.session.result = "ok"
         except Exception as ex:
+            self.session.result = "error"
             self.last_command_info = f"Befehlsfehler bei {action}: {ex}"
 
     def loop(self) -> None:
@@ -384,7 +396,11 @@ def main() -> None:
         backend.running = False
         backend.shutdown()
         try:
-            backend.write_status()
+            atomic_write_text(STATUS_FILE, json.dumps({
+                "TimestampUtc": utc_now_iso(), "BackendState": "offline",
+                "ConnectionText": "Backend beendet; Stillstand nicht bestätigt",
+                "Simulation": False, **backend.session.snapshot(),
+            }))
         except Exception:
             pass
         print("Backend gestoppt.")
@@ -392,3 +408,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

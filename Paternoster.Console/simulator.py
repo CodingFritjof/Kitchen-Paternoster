@@ -7,6 +7,7 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from bridge_protocol import CommandSession
 
 # Measured low-range CSV, raw 0..20, out_rpm_sw.
 LOW = (0,1.2,2.40375,3.60375,4.825,6,7.20875,8.44625,9.70875,10.8725,12.09875,13.32375,14.565,15.61375,16.84875,18.25,19.305,20.285,21.0225,21.04,20.165)
@@ -99,18 +100,19 @@ class Simulator:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tmp-root", type=Path, default=Path(__file__).resolve().parents[1]/"tmp")
+    parser.add_argument("--tmp-root", type=Path, default=Path(__file__).resolve().parents[1]/"tmp"/"simulation")
     args = parser.parse_args()
     status = args.tmp_root/"Console"/"paternoster_status.json"
     command = args.tmp_root/"Ui"/"paternoster_command.json"
     for path in (status,command):
         path.parent.mkdir(parents=True, exist_ok=True)
     sim = Simulator()
+    session = CommandSession()
     # Ignore commands left behind by a previous session.
     seen = command.stat().st_mtime_ns if command.exists() else None
     def publish(state="online"):
         tmp = status.with_suffix(".json.sim.tmp")
-        tmp.write_text(json.dumps(sim.snapshot(state)), encoding="utf-8")
+        tmp.write_text(json.dumps(sim.snapshot(state) | session.snapshot()), encoding="utf-8")
         os.replace(tmp,status)
     print("SIMULATION:", status, flush=True)
     last = time.monotonic()
@@ -124,10 +126,15 @@ def main():
                 if stamp != seen:
                     cmd = json.loads(command.read_text(encoding="utf-8"))
                     seen = stamp
+                    if not isinstance(cmd, dict):
+                        raise ValueError("JSON-Objekt erwartet")
+                    session.begin(cmd)
                     sim.command(cmd)
+                    session.result = "ok"
             except FileNotFoundError:
                 pass
             except (ValueError, KeyError, TypeError, OSError) as exc:
+                session.result = "error"
                 sim.info = f"Befehlsfehler: {exc}"
             publish()
             time.sleep(0.1)
@@ -140,3 +147,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
