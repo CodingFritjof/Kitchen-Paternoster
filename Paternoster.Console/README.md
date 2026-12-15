@@ -17,6 +17,28 @@ der UI zusätzlich `PATERNOSTER_TMP_ROOT=/absoluter/pfad` angeben.
 Der Kopf der Oberfläche zeigt SIMULATION bzw. HARDWARE. Nie zwei Backends
 oder mehrere schreibende UI-Instanzen auf demselben Pfad betreiben.
 
+### Fachumlauf ausprobieren
+
+Bei ONLINE auf der Startseite ein Fach antippen. Der Simulator wählt den kürzesten
+Weg und fährt das Fach mit modellierter Beschleunigung/Abbremsung zur Tür.
+Im Schema bewegen sich die Fächer auch beim manuellen Vorwärts-/Rückwärtslauf.
+Die Türanzeige nennt nur ein wirklich im Modell ausgerichtetes Fach; zwischen den
+Fächern bleibt sie leer. STOP bricht die Fachfahrt ab. Nach einem Neustart startet
+die Simulation wieder mit Fach 1 an der Tür. Keine reale Türfreigabe!
+
+Fachnamen unter `tmp/simulation/Ui/slots.json` konfigurieren, z. B.:
+```json
+["Tassen", "Teller", "Gläser", "Vorräte", "Schüsseln", "Vorrat"]
+```
+Der Simulator liest die Datei beim Start (1–32 Fächer, Standard: vier). Die UI
+übernimmt die Namen und Positionen aus dem Backend. Der Faktor
+`--revs-per-loop 2` ist die angenommene Anzahl Abtriebsumdrehungen pro vollem
+Umlauf und kann für die Simulation geändert werden (0,25–100; Standard 2).
+Das Modell setzt 2400 simulierte Counts je Abtriebsumdrehung voraus. Diese
+Annahmen sind **nicht** für die tatsächlich vorhandene Mechanik kalibriert.
+
+### Manuell und Testbench
+
 1. Testbench oder Manuell auswählen. Auf ONLINE warten.
 2. STOP drücken und auf die Rückmeldung und Null-Drehzahl warten.
 3. Drehzahl einstellen, Start-Richtung wählen oder in Testbench Raw aktivieren.

@@ -127,7 +127,7 @@ public sealed class CarouselDiagram : Control
 
         // Door is a fixed point on the lower front strand, not a sensor.
         var door = track.At(0);
-        var doorEdge = position?.ReadyAtDoor == true ? ActiveEdge : TargetEdge;
+        var doorEdge = _frame?.DoorReady == true ? ActiveEdge : TargetEdge;
         var doorWidth = Math.Max(width + 10, 47);
         var doorHeight = Math.Max(height + 10, 35);
         context.DrawRectangle(null, new Pen(doorEdge, 2),
@@ -154,7 +154,7 @@ public sealed class CarouselDiagram : Control
                 var point = track.At(phase);
                 var isTarget = position.TargetSlot == number;
                 var doorAligned = position.DoorSlot == number &&
-                    position.ReadyAtDoor == true;
+                    _frame?.DoorReady == true;
                 var highlight = isTarget || doorAligned;
                 if ((pass == 1) != highlight) continue;
                 var fill = doorAligned ? Active : isTarget ? Target : Shelf;

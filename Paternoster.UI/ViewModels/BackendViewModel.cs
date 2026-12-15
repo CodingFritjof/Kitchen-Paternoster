@@ -46,10 +46,10 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
     public string Root => _client.Root;
     public bool IsSimulation => _client.Simulation;
     // Do not infer a real physical position from raw encoder counts.
-    public CarouselSnapshot? Carousel => IsOnline && IsSimulation && _snapshot?.Simulation == true &&
+    public CarouselSnapshot? Carousel => IsOnline && IsSimulation && HasSession && _snapshot?.Simulation == true &&
         _snapshot.Carousel is { IsValid: true } position ? position : null;
     public CarouselFrame? CarouselFrame => Carousel is { } position && _snapshot?.SessionId is { } session
-        ? new CarouselFrame(session, position) : null;
+        ? new CarouselFrame(session, position, DoorReady) : null;
     public bool CanMoveToSlot => HasSession && IsHealthy && Carousel?.CanSelect == true &&
         !_motionRequested && !_writing && !_stopQueued && _pending == null;
     private static string DescribeSlot(CarouselSnapshot position, int number)
@@ -62,9 +62,11 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         ? DescribeSlot(position, door) : "Zwischen zwei Fächern";
     public string TargetSlotText => Carousel is { TargetSlot: int target } position
         ? DescribeSlot(position, target) : "—";
-    public bool DoorReady => IsHealthy && Carousel?.ReadyAtDoor == true;
+    public bool DoorReady => IsHealthy && Carousel?.ReadyAtDoor == true &&
+        !_writing && !_stopQueued && _pending == null && _automaticSlot == null;
     public string DoorStateText => Carousel is null ? (IsSimulation ? "Keine Positionsdaten" : "Referenzfahrt fehlt") :
         HasFault ? "Simulierter Fehler" : Carousel.Moving == true ? "In Bewegung" :
+        _writing || _stopQueued || _pending != null ? "Befehl wird verarbeitet" :
         DoorReady ? "Simuliert ausgerichtet" : "Nicht ausgerichtet / gesperrt";
     public string SlotSelectionHint => !IsSimulation ? "Fachwahl am echten Motor noch nicht verfügbar." :
         Carousel is null ? "Warte auf Positionsdaten des Simulators …" :

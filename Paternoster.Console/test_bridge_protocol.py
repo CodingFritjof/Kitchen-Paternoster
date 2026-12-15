@@ -47,10 +47,11 @@ class SimulatorProcessTests(unittest.TestCase):
             status = root/"Console"/"paternoster_status.json"
             target = root/"Ui"/"paternoster_command.json"
             target.parent.mkdir()
+            (target.parent/"slots.json").write_text(json.dumps(["Tassen", "Teller", "Gläser", "Vorräte"]))
             # A movement request already on disk must not be replayed.
             target.write_text(json.dumps(command("start_forward", "old")))
             proc = subprocess.Popen([sys.executable, str(Path(__file__).with_name("simulator.py")),
-                                     "--tmp-root", str(root)], stdout=subprocess.DEVNULL)
+                                     "--tmp-root", str(root), "--revs-per-loop", ".25"], stdout=subprocess.DEVNULL)
             def wait_for(predicate):
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
@@ -62,8 +63,8 @@ class SimulatorProcessTests(unittest.TestCase):
                         pass
                     time.sleep(.025)
                 self.fail("Snapshot not observed")
-            def send(action, session, age=0):
-                cmd = command(action, session, age)
+            def send(action, session, age=0, **extra):
+                cmd = command(action, session, age, **extra)
                 tmp = target.with_suffix(".tmp")
                 tmp.write_text(json.dumps(cmd))
                 os.replace(tmp, target)
@@ -72,6 +73,9 @@ class SimulatorProcessTests(unittest.TestCase):
                 first = wait_for(lambda d: d["BackendState"] == "online")
                 session = first["SessionId"]
                 self.assertEqual(first["DriverOutputRpm"], 0)
+                self.assertEqual(first["Carousel"]["DoorSlot"], 1)
+                self.assertTrue(first["Carousel"]["ReadyAtDoor"])
+                self.assertEqual(first["Carousel"]["Slots"], ["Tassen", "Teller", "Gläser", "Vorräte"])
                 bad = send("start_forward", "different-session")
                 self.assertEqual(bad["LastCommandResult"], "error")
                 self.assertEqual(bad["DriverOutputRpm"], 0)
@@ -86,10 +90,25 @@ class SimulatorProcessTests(unittest.TestCase):
                 wait_for(lambda d: d["EncoderRpm"] < -1)
                 self.assertEqual(send("stop", session)["LastCommandResult"], "ok")
                 wait_for(lambda d: d["DriverOutputRpm"] == 0)
+                # Full JSON request/ACK and actual motion to the target, not a local UI guess.
+                self.assertEqual(send("move_to_slot", session, SlotNumber=0)["LastCommandResult"], "error")
+                self.assertEqual(send("move_to_slot", session, SlotNumber=3)["LastCommandResult"], "ok")
+                arrived = wait_for(lambda d: d["Carousel"]["DoorSlot"] == 3 and
+                                   d["Carousel"]["ReadyAtDoor"])
+                self.assertIsNone(arrived["Carousel"]["TargetSlot"])
+                self.assertEqual(arrived["DriverOutputRpm"], 0)
+                self.assertEqual(send("move_to_slot", session, SlotNumber=1)["LastCommandResult"], "ok")
+                during = wait_for(lambda d: d["Carousel"]["Moving"])
+                self.assertFalse(during["Carousel"]["ReadyAtDoor"])
+                self.assertEqual(send("stop", session)["LastCommandResult"], "ok")
+                stopped = wait_for(lambda d: not d["Carousel"]["Moving"])
+                self.assertIsNone(stopped["Carousel"]["TargetSlot"])
             finally:
                 proc.send_signal(signal.SIGINT)
                 proc.wait(timeout=5)
-            self.assertEqual(json.loads(status.read_text())["BackendState"], "offline")
+            last = json.loads(status.read_text())
+            self.assertEqual(last["BackendState"], "offline")
+            self.assertFalse(last["Carousel"]["ReadyAtDoor"])
 
 
 if __name__ == "__main__":

@@ -130,4 +130,4 @@ public sealed class CarouselSnapshot
 }
 
 // Session identity allows a diagram to snap rather than animate across a restart.
-public sealed record CarouselFrame(string SessionId, CarouselSnapshot Position);
+public sealed record CarouselFrame(string SessionId, CarouselSnapshot Position, bool DoorReady);
