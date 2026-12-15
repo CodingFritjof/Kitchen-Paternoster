@@ -1,7 +1,7 @@
 name: Build and hardware-free tests
 on:
   pull_request:
-    branches: [master]
+    branches: [master, feature/5-touch-ui]
   push:
     branches: [master]
 permissions:
