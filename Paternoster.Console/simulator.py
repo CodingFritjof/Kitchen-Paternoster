@@ -8,6 +8,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from bridge_protocol import CommandSession
+from carousel import Carousel, COUNTS_PER_OUTPUT_REV, DEFAULT_REVS_PER_LOOP
 
 # Measured low-range CSV, raw 0..20, out_rpm_sw.
 LOW = (0,1.2,2.40375,3.60375,4.825,6,7.20875,8.44625,9.70875,10.8725,12.09875,13.32375,14.565,15.61375,16.84875,18.25,19.305,20.285,21.0225,21.04,20.165)
@@ -27,7 +28,10 @@ def utc():
     return datetime.now(timezone.utc).isoformat()
 
 class Simulator:
-    def __init__(self):
+    def __init__(self, carousel=None):
+        self.carousel = carousel if carousel is not None else Carousel()
+        self.target_slot = None
+        self.target_counts = None
         self.raw = 2
         self.direction = 1
         self.enabled = False
@@ -38,9 +42,42 @@ class Simulator:
         self.info = "Simulation bereit"
         self.fault = 0
 
+    @property
+    def can_select(self):
+        return not self.enabled and not self.braked and not self.fault and abs(self.rpm) < 1e-6 and self.target_slot is None
+
+    def cancel_target(self):
+        self.target_slot = None
+        self.target_counts = None
+
+    def finish_target(self):
+        self.counts = self.target_counts
+        self.rpm = 0.0
+        self.raw = 0
+        self.enabled = False
+        # LastCommandInfo is also the command ACK; leave it unchanged on arrival.
+        self.cancel_target()
+
+    def move_to_slot(self, slot):
+        if not self.can_select:
+            raise ValueError("Fachwahl nur bei stillstehender Simulation möglich")
+        target = self.carousel.target_counts(self.counts, slot)
+        self.target_counts = target
+        self.target_slot = slot
+        if abs(target - self.counts) < 1e-8:
+            self.finish_target()
+            return
+        self.direction = 1 if target > self.counts else -1
+        self.raw = 5  # 6 output RPM, demonstration speed from the measured curve.
+        self.enabled = True
+
     def command(self, cmd):
         action = cmd.get("Action", "")
-        if action in ("start_forward", "start_reverse", "set_raw", "set_target_rpm"):
+        if action == "move_to_slot":
+            self.move_to_slot(cmd.get("SlotNumber"))
+        elif action in ("start_forward", "start_reverse", "set_raw", "set_target_rpm"):
+            if self.target_slot is not None:
+                raise ValueError("Zuerst automatische Fachfahrt stoppen")
             if self.fault or self.braked:
                 raise ValueError("Simulation gesperrt")
             if action == "set_raw":
@@ -55,6 +92,7 @@ class Simulator:
                 self.direction = 1 if action == "start_forward" else -1
                 self.enabled = True
         elif action in ("stop", "brake"):
+            self.cancel_target()
             self.enabled = False
             self.raw = 0
             if action == "brake":
@@ -68,9 +106,11 @@ class Simulator:
                 raise ValueError("Ungültige Rampe")
             self.accel, self.decel = a,d
         elif action == "init_driver":
+            self.cancel_target()
             self.enabled = False
             self.fault = 0
         elif action == "simulate_fault":
+            self.cancel_target()
             self.fault = 1
             self.enabled = False
         else:
@@ -79,13 +119,21 @@ class Simulator:
 
     def step(self, dt):
         target = self.direction * rpm_for_raw(self.raw) if self.enabled else 0.0
+        if self.target_counts is not None:
+            distance = abs(self.target_counts - self.counts) / COUNTS_PER_OUTPUT_REV
+            # Braking speed from the idealised constant-deceleration model.
+            # The final integration step is clamped at the target, not a hardware claim.
+            brake_limit = math.sqrt(120 * (MAX_RPM / self.decel) * distance)
+            target = self.direction * min(abs(target), brake_limit)
         # Reverse through zero; linear full-scale ramp, not measured dynamics.
         if self.rpm * target < 0:
             target = 0.0
         rate = MAX_RPM / (self.accel if abs(target) > abs(self.rpm) else self.decel)
         old = self.rpm
         self.rpm += max(-rate*dt, min(rate*dt, target-self.rpm))
-        self.counts += (old+self.rpm)/2 * dt * 2400/60
+        self.counts += (old+self.rpm)/2 * dt * COUNTS_PER_OUTPUT_REV/60
+        if self.target_counts is not None and (self.target_counts - self.counts) * self.direction <= 0:
+            self.finish_target()
 
     def snapshot(self, state="online"):
         return dict(TimestampUtc=utc(), BackendState=state,
@@ -96,17 +144,26 @@ class Simulator:
                     Direction="FWD" if self.rpm>0 else "REV" if self.rpm<0 else "UNK",
                     FaultHex=f"0x{self.fault:04X}",
                     FaultText="simulierter Fehler" if self.fault else "none",
-                    LastCommandInfo=self.info, Warnings=[], Simulation=True)
+                    LastCommandInfo=self.info, Warnings=[], Simulation=True,
+                    Carousel=self.carousel.snapshot(
+                        self.counts, self.target_slot, self.enabled or abs(self.rpm) > 1e-6,
+                        self.can_select and state == "online"))
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tmp-root", type=Path, default=Path(__file__).resolve().parents[1]/"tmp"/"simulation")
+    parser.add_argument("--revs-per-loop", type=float, default=DEFAULT_REVS_PER_LOOP,
+                        help="Demo-Übersetzung: Motorabtriebsumdrehungen pro vollständigem Fachumlauf")
     args = parser.parse_args()
     status = args.tmp_root/"Console"/"paternoster_status.json"
     command = args.tmp_root/"Ui"/"paternoster_command.json"
     for path in (status,command):
         path.parent.mkdir(parents=True, exist_ok=True)
-    sim = Simulator()
+    try:
+        carousel = Carousel.from_file(args.tmp_root/"Ui"/"slots.json", args.revs_per_loop)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+    sim = Simulator(carousel)
     session = CommandSession()
     # Ignore commands left behind by a previous session.
     seen = command.stat().st_mtime_ns if command.exists() else None
@@ -141,6 +198,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        sim.cancel_target()
         sim.enabled = False
         sim.rpm = 0
         publish("offline")
