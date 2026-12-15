@@ -25,6 +25,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
     private string? _pending, _pendingId, _sessionId;
     private DateTimeOffset _sentAt;
     private int _generation;
+    private int? _automaticSlot;
     private string _connection = "Warte auf Statusdatei";
     private string _state = "OFFLINE";
 
@@ -43,6 +44,35 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
 
     public string ModeText => _client.Simulation ? "SIMULATION" : "HARDWARE";
     public string Root => _client.Root;
+    public bool IsSimulation => _client.Simulation;
+    // Do not infer a real physical position from raw encoder counts.
+    public CarouselSnapshot? Carousel => IsOnline && IsSimulation && HasSession && _snapshot?.Simulation == true &&
+        _snapshot.Carousel is { IsValid: true } position ? position : null;
+    public CarouselFrame? CarouselFrame => Carousel is { } position && _snapshot?.SessionId is { } session
+        ? new CarouselFrame(session, position, DoorReady) : null;
+    public bool CanMoveToSlot => HasSession && IsHealthy && Carousel?.CanSelect == true &&
+        !_motionRequested && !_writing && !_stopQueued && _pending == null;
+    private static string DescribeSlot(CarouselSnapshot position, int number)
+    {
+        var title = $"Fach {number}";
+        var name = position.SlotName(number);
+        return name == title ? title : $"{title} · {name}";
+    }
+    public string DoorSlotText => Carousel is not { } position ? "Unbekannt" : position.DoorSlot is int door
+        ? DescribeSlot(position, door) : "Zwischen zwei Fächern";
+    public string TargetSlotText => Carousel is { TargetSlot: int target } position
+        ? DescribeSlot(position, target) : "—";
+    public bool DoorReady => IsHealthy && Carousel?.ReadyAtDoor == true &&
+        !_writing && !_stopQueued && _pending == null && _automaticSlot == null;
+    public string DoorStateText => Carousel is null ? (IsSimulation ? "Keine Positionsdaten" : "Referenzfahrt fehlt") :
+        HasFault ? "Simulierter Fehler" : Carousel.Moving == true ? "In Bewegung" :
+        _writing || _stopQueued || _pending != null ? "Befehl wird verarbeitet" :
+        DoorReady ? "Simuliert ausgerichtet" : "Nicht ausgerichtet / gesperrt";
+    public string SlotSelectionHint => !IsSimulation ? "Fachwahl am echten Motor noch nicht verfügbar." :
+        Carousel is null ? "Warte auf Positionsdaten des Simulators …" :
+        Carousel.TargetSlot != null || _automaticSlot != null ? "Fachfahrt läuft · STOP bricht ab." :
+        CanMoveToSlot ? "Fach antippen, um es simuliert zur Tür zu fahren." :
+        "Fachwahl vorübergehend gesperrt.";
     public string BackendState => _state;
     public string ConnectionText => _connection;
     public bool IsOnline => _online && IsFresh(_snapshot);
@@ -73,15 +103,17 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
     private bool ValidRpm => CommandTargetRpm is >= 0.5m and <= 20m;
     private bool ValidRaw => CommandWr8005 is >= 1m and <= 20m && CommandWr8005 == decimal.Truncate(CommandWr8005.Value);
     private bool HasSession => !string.IsNullOrEmpty(_snapshot?.SessionId);
-    private bool CanStart => HasSession && IsHealthy && _stopObserved && !_motionRequested && !_writing
+    private bool AutomaticMove => _automaticSlot != null || Carousel?.TargetSlot != null;
+    private bool CanStart => !AutomaticMove && HasSession && IsHealthy && _stopObserved && !_motionRequested && !_writing
         && !_stopQueued && _pending == null && MeasuredStill && _snapshot?.Wr8005 == 0;
     public bool CanStartManual => CanStart && ValidRpm;
     public bool CanStartTest => CanStart && (UseRawSpeed ? ValidRaw : ValidRpm);
-    public bool CanSetRpm => HasSession && IsHealthy && _motionRequested && !_writing && !_stopQueued && _pending == null && ValidRpm;
-    public bool CanSetRaw => HasSession && IsHealthy && _motionRequested && !_writing && !_stopQueued && _pending == null && ValidRaw;
+    public bool CanSetRpm => !AutomaticMove && HasSession && IsHealthy && _motionRequested && !_writing && !_stopQueued && _pending == null && ValidRpm;
+    public bool CanSetRaw => !AutomaticMove && HasSession && IsHealthy && _motionRequested && !_writing && !_stopQueued && _pending == null && ValidRaw;
     public string MotionHint => !IsHealthy ? "Bewegung gesperrt: Status oder Fehler prüfen." :
         !HasSession ? "Backend-Protokoll veraltet: Console und UI gemeinsam aktualisieren." :
         _stopQueued || _writing || _pending != null ? "Warte auf Backend-Meldung … STOP bleibt verfügbar." :
+        AutomaticMove ? "Simulierte Fachfahrt – STOP bricht ab." :
         _motionRequested ? "Fahrbefehl gesendet. Vor Richtungswechsel STOP drücken." :
         !_stopObserved || !MeasuredStill || _snapshot?.Wr8005 != 0 ? "Zuerst STOP drücken und Stillstand prüfen." :
         "Fahrtrichtung wählen. Maschine dabei beaufsichtigen.";
@@ -107,7 +139,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         if (_reading && !IsFresh(_snapshot))
         {
             _online = false; _state = "VERALTET"; _connection = "Keine aktuellen Daten.";
-            _stopObserved = false; _motionRequested = false;
+            _stopObserved = false; _motionRequested = false; _automaticSlot = null;
             NotifyState();
         }
         await RefreshAsync();
@@ -169,7 +201,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         if (_sessionId != _snapshot?.SessionId)
         {
             _sessionId = _snapshot?.SessionId;
-            _stopObserved = false; _motionRequested = false;
+            _stopObserved = false; _motionRequested = false; _automaticSlot = null;
             if (_pending != null)
             {
                 _pending = null;
@@ -181,6 +213,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         {
             _stopObserved = false;
             _motionRequested = false;
+            _automaticSlot = null;
             if (_pending != null && _pending != "stop")
             {
                 CommandStatus = "Status/Fehler während Befehl – STOP auslösen.";
@@ -196,7 +229,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
                 var info = _snapshot.LastCommandInfo ?? "";
                 if (_snapshot.LastCommandResult == "error")
                 {
-                    _pending = null; _stopObserved = false; _motionRequested = false;
+                    _pending = null; _stopObserved = false; _motionRequested = false; _automaticSlot = null;
                     CommandStatus = info;
                 }
                 else if (_snapshot.LastCommandResult == "ok")
@@ -211,9 +244,21 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
             }
             if (_pending != null && DateTimeOffset.UtcNow - _sentAt > CommandTimeout)
             {
-                _pending = null; _stopObserved = false; _motionRequested = false;
+                _pending = null; _stopObserved = false; _motionRequested = false; _automaticSlot = null;
                 CommandStatus = "Keine passende Backend-Meldung – Zustand prüfen und STOP auslösen.";
             }
+        }
+        // The simulator can complete a position request long after its ACK.
+        // Never translate this into a real hardware-ready condition.
+        if (_automaticSlot is int requested && _pending == null && !_writing &&
+            !_stopQueued && IsHealthy && Carousel is { TargetSlot: null, CanSelect: true } position)
+        {
+            _automaticSlot = null;
+            _motionRequested = false;
+            _stopObserved = MeasuredStill && _snapshot?.Wr8005 == 0;
+            CommandStatus = position.ReadyAtDoor == true && position.DoorSlot == requested
+                ? $"Simulation: Fach {requested} erreicht."
+                : "Simulation: Fachfahrt beendet, Zielfach nicht erreicht.";
         }
         NotifyState();
     }
@@ -225,7 +270,9 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
             nameof(LastUpdate), nameof(Wr8005), nameof(TargetRpm), nameof(DriverRpm), nameof(EncoderRpm),
             nameof(RpmDifference), nameof(EncoderCounts), nameof(IndexCount), nameof(Direction),
             nameof(LastCommandInfo), nameof(Warnings), nameof(MovementText), nameof(MotionHint),
-            nameof(CanStartManual), nameof(CanStartTest), nameof(CanSetRpm), nameof(CanSetRaw) })
+            nameof(CanStartManual), nameof(CanStartTest), nameof(CanSetRpm), nameof(CanSetRaw),
+            nameof(Carousel), nameof(CarouselFrame), nameof(CanMoveToSlot), nameof(DoorSlotText),
+            nameof(TargetSlotText), nameof(DoorReady), nameof(DoorStateText), nameof(SlotSelectionHint) })
             OnPropertyChanged(property);
     }
 
@@ -240,12 +287,16 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
     [RelayCommand] private Task SetRpmAsync() => CanSetRpm ? SendMotionAsync("set_target_rpm", false) : Task.CompletedTask;
     [RelayCommand] private Task SetRawAsync() => CanSetRaw ? SendMotionAsync("set_raw", true) : Task.CompletedTask;
 
-    private async Task SendMotionAsync(string action, bool rawMode)
+    public Task RequestSlotAsync(int slot) => CanMoveToSlot && Carousel?.Slots is { } names &&
+        slot >= 1 && slot <= names.Length ? SendMotionAsync("move_to_slot", false, slot) : Task.CompletedTask;
+
+    private async Task SendMotionAsync(string action, bool rawMode, int? slot = null)
     {
         var generation = _generation;
         var session = _snapshot?.SessionId;
-        int raw = rawMode ? (int)CommandWr8005!.Value : 0;
-        decimal rpm = rawMode ? 0 : CommandTargetRpm!.Value;
+        int raw = slot != null ? 0 : rawMode ? (int)CommandWr8005!.Value : 0;
+        decimal rpm = slot != null || rawMode ? 0 : CommandTargetRpm!.Value;
+        _automaticSlot = slot;
         _stopObserved = false;
         _motionRequested = true;
         _writing = true;
@@ -255,10 +306,10 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         {
             if (generation != _generation || !IsHealthy || _stopQueued || session != _snapshot?.SessionId)
             {
-                if (generation == _generation) _motionRequested = false;
+                if (generation == _generation) { _motionRequested = false; _automaticSlot = null; }
                 return;
             }
-            await WriteAsync(action, raw, rpm, generation, session);
+            await WriteAsync(action, raw, rpm, generation, session, slot);
         }
         finally
         {
@@ -273,7 +324,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
     {
         // Supersede any queued movement; STOP is available even when telemetry is stale.
         var generation = ++_generation;
-        _stopQueued = true; _stopObserved = false; _motionRequested = false; _pending = null;
+        _stopQueued = true; _stopObserved = false; _motionRequested = false; _automaticSlot = null; _pending = null;
         CommandStatus = "STOP wird geschrieben …";
         NotifyState();
         await _write.WaitAsync();
@@ -289,13 +340,13 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private async Task WriteAsync(string action, int raw, decimal rpm, int generation, string? session)
+    private async Task WriteAsync(string action, int raw, decimal rpm, int generation, string? session, int? slot = null)
     {
         var time = DateTimeOffset.UtcNow;
         var id = Guid.NewGuid().ToString("N");
         try
         {
-            await _client.WriteAsync(action, raw, rpm, time, id, session);
+            await _client.WriteAsync(action, raw, rpm, time, id, session, slot);
             if (generation == _generation)
             {
                 _sentAt = time;
@@ -309,7 +360,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         {
             if (generation == _generation)
             {
-                _pending = null; _stopObserved = false; _motionRequested = false;
+                _pending = null; _stopObserved = false; _motionRequested = false; _automaticSlot = null;
                 CommandStatus = "Schreibfehler: " + ex.Message;
             }
         }

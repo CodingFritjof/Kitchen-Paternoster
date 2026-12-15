@@ -1,7 +1,6 @@
 name: Build and hardware-free tests
 on:
   pull_request:
-    branches: [master]
   push:
     branches: [master]
 permissions:
@@ -17,3 +16,17 @@ jobs:
       - run: dotnet build Paternoster.UI/Paternoster.UI.csproj -c Release
       - run: python3 -m unittest discover -s Paternoster.Console -v
       - run: python3 -m py_compile Paternoster.Console/bridge_protocol.py Paternoster.Console/paternoster_testbench_backend.py
+      - name: Install virtual desktop tools
+        run: |
+          if ! command -v xvfb-run || ! command -v xdotool || ! command -v import; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth xdotool imagemagick
+          fi
+      - name: Run carousel GUI smoke test on virtual display
+        run: xvfb-run -a -s "-screen 0 1024x600x24" python3 scripts/gui_carousel_smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: carousel-gui-smoke
+          path: tmp/gui-smoke-artifacts/
+          if-no-files-found: warn
