@@ -3,3 +3,40 @@ obj/
 /packages/
 riderModule.iml
 /_ReSharper.Caches/
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+secrets.json
+config.local.json
+appsettings.Local.json
+
+# Archives
+*.zip
+
+# Runtime data
+tmp/
+*.log
