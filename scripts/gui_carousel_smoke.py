@@ -6,9 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import datetime, timezone
 from pathlib import Path
-from uuid import uuid4
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO/"tmp"/"gui-smoke-artifacts"
@@ -71,25 +69,46 @@ def main():
 
                 capture("01-start-door-slot-1")
 
-                # Exercise the actual JSON protocol while the GUI consumes the live
-                # snapshots and renders the animation. No X11 click-coordinate assumptions.
-                cmd = dict(Action="move_to_slot", CommandId=uuid4().hex, SessionId=session,
-                           TimestampUtc=datetime.now(timezone.utc).isoformat(), SlotNumber=3)
-                temp = commands.with_suffix(".tmp")
-                temp.write_text(json.dumps(cmd))
-                temp.replace(commands)
-                wait_for(lambda: read().get("LastCommandId") == cmd["CommandId"] and
-                         read().get("LastCommandResult") == "ok", "slot request ACK")
+                def button_command(x, y, action, slot=None):
+                    # Fixed 800x480 CI viewport and fixed four-slot fixture:
+                    # coordinates are inside the actual rendered touch buttons.
+                    previous = json.loads(commands.read_text()).get("CommandId") if commands.exists() else None
+                    subprocess.run(["xdotool", "mousemove", "--window", window, str(x), str(y), "click", "1"],
+                                   check=True)
+
+                    def observed():
+                        assert_running()
+                        if not commands.exists():
+                            return None
+                        sent = json.loads(commands.read_text())
+                        return sent if sent.get("CommandId") != previous else None
+
+                    sent = wait_for(observed, f"GUI wrote {action}")
+                    assert sent["Action"] == action, sent
+                    assert sent.get("SlotNumber") == slot, sent
+                    assert sent.get("SessionId") == session, sent
+                    wait_for(lambda: read().get("LastCommandId") == sent["CommandId"] and
+                             read().get("LastCommandResult") == "ok", f"{action} ACK")
+
+                # Fach 3 is the lower-left button of the four-slot picker.
+                button_command(510, 282, "move_to_slot", 3)
                 wait_for(lambda: read().get("Carousel", {}).get("Moving"), "moving compartments")
                 capture("02-moving-to-slot-3")
                 wait_for(lambda: read().get("Carousel", {}).get("DoorSlot") == 3 and
                          read().get("Carousel", {}).get("ReadyAtDoor"), "slot 3 aligned")
                 capture("03-arrival-slot-3")
+                # Start another trip, then interrupt it through the global STOP.
+                button_command(510, 230, "move_to_slot", 1)
+                wait_for(lambda: read().get("Carousel", {}).get("Moving"), "return trip")
+                button_command(730, 448, "stop")
+                wait_for(lambda: not read().get("Carousel", {}).get("Moving") and
+                         read().get("Carousel", {}).get("TargetSlot") is None, "STOP cancelled trip")
+                capture("04-stopped")
                 sim.send_signal(signal.SIGINT)
                 sim.wait(timeout=5)
                 wait_for(lambda: read().get("BackendState") == "offline", "offline snapshot")
-                capture("04-offline")
-                print("GUI remained open through live movement, arrival and offline snapshots.")
+                capture("05-offline")
+                print("GUI Fachwahl and STOP clicks acknowledged; moving, arrival and offline screenshots captured.")
             finally:
                 if ui is not None and ui.poll() is None:
                     ui.terminate()

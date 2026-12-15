@@ -43,7 +43,6 @@
                                Classes="label" VerticalAlignment="Center"/>
                 </Grid>
                 <controls:CarouselDiagram Height="260" Frame="{Binding Backend.CarouselFrame}"/>
-                <TextBlock Text="{Binding Backend.MovementText}" Classes="label" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding SlotConfigurationInfo}" Classes="label" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
