@@ -93,6 +93,7 @@ public sealed class BackendSnapshot
     public string? LastCommandId { get; init; }
     public string? LastCommandResult { get; init; }
     public CarouselSnapshot? Carousel { get; init; }
+    public string? ConfigurationError { get; init; }
 }
 
 // The physical backend does not currently publish this optional object.
@@ -101,6 +102,10 @@ public sealed class CarouselSnapshot
     public double? Turns { get; init; }
     public string[]? Slots { get; init; }
     public int? DoorSlot { get; init; }
+    public int DoorCount { get; init; } = 1;
+    public int?[]? DoorSlots { get; init; }
+    // Read older single-door snapshots as well.
+    public int?[] AccessSlots => DoorSlots ?? new int?[] { DoorSlot };
     public int? TargetSlot { get; init; }
     public bool? Moving { get; init; }
     public bool? CanSelect { get; init; }
@@ -118,12 +123,22 @@ public sealed class CarouselSnapshot
                 return false;
             foreach (var name in Slots)
                 if (string.IsNullOrWhiteSpace(name) || name.Length > 40) return false;
-            if (DoorSlot is int door && (door < 1 || door > Slots.Length)) return false;
+            var access = AccessSlots;
+            if (DoorCount is < 1 or > 2 || DoorCount > Slots.Length || access.Length != DoorCount ||
+                access[0] != DoorSlot) return false;
+            for (var i = 0; i < access.Length; i++)
+            {
+                if (access[i] is int door && (door < 1 || door > Slots.Length)) return false;
+                if (i > 0 && (access[i - 1] is int previous ? access[i] != previous % Slots.Length + 1 : access[i] != null))
+                    return false;
+            }
             if (TargetSlot is int target && (target < 1 || target > Slots.Length)) return false;
             if (CanSelect == true && (Moving == true || TargetSlot != null)) return false;
-            return ReadyAtDoor != true || (CanSelect == true && DoorSlot != null);
+            return ReadyAtDoor != true || (CanSelect == true && System.Array.TrueForAll(access, slot => slot != null));
         }
     }
+
+    public bool IsAtDoor(int number) => System.Array.IndexOf(AccessSlots, (int?)number) >= 0;
 
     public string SlotName(int? number) => number is int index && Slots != null &&
         index >= 1 && index <= Slots.Length ? Slots[index - 1] : "—";

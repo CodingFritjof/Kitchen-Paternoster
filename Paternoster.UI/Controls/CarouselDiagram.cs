@@ -24,6 +24,22 @@ public sealed class CarouselDiagram : Control
         set => SetValue(FrameProperty, value);
     }
 
+    public static readonly StyledProperty<int> ConfiguredDoorCountProperty =
+        AvaloniaProperty.Register<CarouselDiagram, int>(nameof(ConfiguredDoorCount), 1);
+    public static readonly StyledProperty<int> ConfiguredSlotCountProperty =
+        AvaloniaProperty.Register<CarouselDiagram, int>(nameof(ConfiguredSlotCount), 8);
+
+    public int ConfiguredDoorCount
+    {
+        get => GetValue(ConfiguredDoorCountProperty);
+        set => SetValue(ConfiguredDoorCountProperty, value);
+    }
+    public int ConfiguredSlotCount
+    {
+        get => GetValue(ConfiguredSlotCountProperty);
+        set => SetValue(ConfiguredSlotCountProperty, value);
+    }
+
     private const double TransitionSeconds = .22;
     private readonly DispatcherTimer _timer;
     private CarouselFrame? _frame;
@@ -67,6 +83,11 @@ public sealed class CarouselDiagram : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == ConfiguredDoorCountProperty || change.Property == ConfiguredSlotCountProperty)
+        {
+            InvalidateVisual();
+            return;
+        }
         if (change.Property != FrameProperty) return;
         var next = Frame;
         if (next?.Position.Turns is not double turns || !double.IsFinite(turns))
@@ -108,35 +129,51 @@ public sealed class CarouselDiagram : Control
         if (w < 140 || h < 140) return;
         context.DrawRectangle(Background, null, new Rect(0, 0, w, h), 8, 8);
 
+        var position = _frame?.Position;
+        var count = Math.Clamp(position?.Slots?.Length ?? ConfiguredSlotCount, 1, 32);
+        var doors = Math.Clamp(position?.DoorCount ?? ConfiguredDoorCount, 1, Math.Min(2, count));
         var r = Math.Min(43, Math.Min(w * .14, h * .19));
+        // With few compartments and two openings, lengthen the straight
+        // strand so adjacent access points fit on the front where possible.
+        if (doors == 2 && count <= 4) r = Math.Min(r, count <= 3 ? 18 : 30);
         var centerX = w * .53;
         var top = 27 + r;
         var bottom = h - 17 - r;
-        var track = new Racetrack(centerX, top, bottom, r);
+        var leg = bottom - top;
+        var circumference = 2 * leg + 2 * Math.PI * r;
+        var spacing = circumference / count;
+        var offset = .22 * leg;
+        if (doors == 2 && count >= 3)
+            offset = Math.Clamp(leg - spacing - 8, 0, offset);
+        var track = new Racetrack(centerX, top, bottom, r, offset);
         context.DrawRectangle(null, new Pen(Track, 4),
             new Rect(centerX - r, top - r, 2 * r, bottom - top + 2 * r), r, r);
 
-        Label(context, "VORNE", track.FrontX, 13, 11, Muted);
-        Label(context, "HINTEN", track.BackX, 13, 11, Muted);
-        var position = _frame?.Position;
-        var count = position?.Slots?.Length ?? 4;
-        var spacing = track.Length / count;
+        Label(context, "VORNE", Math.Min(track.FrontX, centerX - 35), 13, 11, Muted);
+        Label(context, "HINTEN", Math.Max(track.BackX, centerX + 35), 13, 11, Muted);
         var small = count > 9;
-        var width = small ? Math.Clamp(spacing * .68, 11, 24) : Math.Clamp(2 * r - 12, 28, 62);
+        var width = small ? Math.Clamp(spacing * .68, 11, 24) : Math.Clamp(Math.Min(2 * r - 12, spacing * .78), 24, 62);
         var height = small ? width : Math.Clamp(spacing * .65, 16, 29);
 
-        // Door is a fixed point on the lower front strand, not a sensor.
-        var door = track.At(0);
+        // Door positions are one compartment pitch apart. They are model
+        // coordinates, never a physical sensor or an unlock signal.
         var doorEdge = _frame?.DoorReady == true ? ActiveEdge : TargetEdge;
-        var doorWidth = Math.Max(width + 10, 47);
-        var doorHeight = Math.Max(height + 10, 35);
-        context.DrawRectangle(null, new Pen(doorEdge, 2),
-            new Rect(door.X - doorWidth / 2, door.Y - doorHeight / 2, doorWidth, doorHeight), 5, 5);
-        var labelX = Math.Max(17, door.X - doorWidth / 2 - 25);
-        Label(context, "TÜR", labelX, door.Y, 12, doorEdge);
-        if (door.X - doorWidth / 2 > labelX + 16)
-            context.DrawLine(new Pen(doorEdge, 1.5),
-                new Point(labelX + 16, door.Y), new Point(door.X - doorWidth / 2, door.Y));
+        var doorWidth = width + (small ? 6 : 10);
+        var doorHeight = height + (small ? 5 : 10);
+        for (int doorIndex = 0; doorIndex < doors; doorIndex++)
+        {
+            var door = track.At(doorIndex / (double)count);
+            context.DrawRectangle(null, new Pen(doorEdge, 2),
+                new Rect(door.X - doorWidth / 2, door.Y - doorHeight / 2, doorWidth, doorHeight), 5, 5);
+            var label = doors == 1 ? "TÜR" : $"TÜR {doorIndex + 1}";
+            var right = door.X > centerX;
+            var edgeX = door.X + (right ? 1 : -1) * doorWidth / 2;
+            var labelX = Math.Clamp(edgeX + (right ? 30 : -30), 26, w - 26);
+            Label(context, label, labelX, door.Y, small ? 10 : 11, doorEdge);
+            if (Math.Abs(edgeX - labelX) > 22)
+                context.DrawLine(new Pen(doorEdge, 1.5),
+                    new Point(labelX + (right ? -22 : 22), door.Y), new Point(edgeX, door.Y));
+        }
 
         if (position?.Slots is not { Length: > 0 } slots)
         {
@@ -153,7 +190,7 @@ public sealed class CarouselDiagram : Control
                 var phase = VisualTurns + index / (double)slots.Length;
                 var point = track.At(phase);
                 var isTarget = position.TargetSlot == number;
-                var doorAligned = position.DoorSlot == number &&
+                var doorAligned = position.IsAtDoor(number) &&
                     _frame?.DoorReady == true;
                 var highlight = isTarget || doorAligned;
                 if ((pass == 1) != highlight) continue;
@@ -180,7 +217,7 @@ public sealed class CarouselDiagram : Control
 
     // The path is arc-length parameterized: equal phases stay equally spaced
     // around both straight strands and the sprocket turns.
-    private readonly record struct Racetrack(double CenterX, double Top, double Bottom, double Radius)
+    private readonly record struct Racetrack(double CenterX, double Top, double Bottom, double Radius, double DoorOffset)
     {
         public double FrontX => CenterX - Radius;
         public double BackX => CenterX + Radius;
@@ -191,7 +228,7 @@ public sealed class CarouselDiagram : Control
         public Point At(double turns)
         {
             var phase = turns - Math.Floor(turns);
-            var d = (phase * Length + .22 * Leg) % Length;
+            var d = (phase * Length + DoorOffset) % Length;
             if (d < Leg) return new Point(FrontX, Bottom - d);
             d -= Leg;
             if (d < Arc)

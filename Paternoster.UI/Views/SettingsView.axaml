@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Paternoster.Ui.ViewModels"
+             x:Class="Paternoster.Ui.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+    <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBlock Text="Einstellungen" Classes="heading" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="Speichern" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" Classes="primary" MinWidth="110"/>
+            <Button Grid.Column="2" Content="‹ Status" Command="{Binding BackCommand}" MinWidth="100"/>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Border Classes="card">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Schrank" Classes="heading"/>
+                    <Grid ColumnDefinitions="*,150" ColumnSpacing="8">
+                        <TextBlock Text="Fachanzahl" Classes="value" VerticalAlignment="Center"/>
+                        <NumericUpDown Grid.Column="1" Minimum="1" Maximum="32" Increment="1"
+                                       FormatString="F0" Value="{Binding SlotCount, Mode=TwoWay}"/>
+                    </Grid>
+                    <CheckBox Content="Zwei Türen (zwei Fächer)" IsChecked="{Binding TwoDoors, Mode=TwoWay}"/>
+                    <Grid ColumnDefinitions="*,150" ColumnSpacing="8" IsVisible="{Binding Backend.IsSimulation}">
+                        <TextBlock Text="Umdr./Umlauf (Modell)" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        <NumericUpDown Grid.Column="1" Minimum="0.25" Maximum="100" Increment="0.25"
+                                       FormatString="0.##" Value="{Binding RevsPerLoop, Mode=TwoWay}"/>
+                    </Grid>
+                    <TextBlock Text="{Binding EditHint}" Classes="hint"/>
+                    <TextBlock Text="{Binding ValidationText}" Foreground="#FFD086" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding SaveStatus}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding AppliedText}" Classes="label" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="card">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Fachnamen" Classes="heading"/>
+                    <TextBlock Text="Ein Name pro Zeile, in Umlaufreihenfolge." Classes="label" TextWrapping="Wrap"/>
+                    <TextBox Text="{Binding NamesText, Mode=TwoWay}" AcceptsReturn="True" Height="174"
+                             TextWrapping="NoWrap" FontSize="16"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                    <Button Content="Neu laden" Command="{Binding ReloadCommand}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

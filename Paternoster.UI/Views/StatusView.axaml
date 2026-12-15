@@ -13,7 +13,10 @@
                 <TextBlock Text="{Binding Backend.LastUpdate}" Classes="value"/>
                 <TextBlock Text="Datenaustausch" Classes="label"/>
                 <TextBlock Text="{Binding Backend.Root}" TextWrapping="Wrap" FontSize="13"/>
-                <Button Content="Aktualisieren" Command="{Binding Backend.RefreshCommand}"/>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Content="Aktualisieren" Command="{Binding Backend.RefreshCommand}"/>
+                    <Button Grid.Column="1" Content="Einstellungen" Command="{Binding ShowSettingsCommand}" Classes="primary"/>
+                </Grid>
             </StackPanel>
         </Border>
         <Border Grid.Column="1" Classes="card">

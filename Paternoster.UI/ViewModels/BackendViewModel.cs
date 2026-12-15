@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
@@ -58,10 +59,16 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         var name = position.SlotName(number);
         return name == title ? title : $"{title} · {name}";
     }
-    public string DoorSlotText => Carousel is not { } position ? "Unbekannt" : position.DoorSlot is int door
-        ? DescribeSlot(position, door) : "Zwischen zwei Fächern";
+    public string DoorSlotText => Carousel is not { } position ? "Unbekannt" :
+        position.AccessSlots.All(slot => slot is null) ? "Zwischen zwei Fächern" :
+        string.Join("\n", position.AccessSlots.Select((slot, index) => slot is int number
+            ? (position.DoorCount == 2 ? $"Tür {index+1}: " : "") + DescribeSlot(position, number)
+            : $"Tür {index+1}: nicht ausgerichtet"));
     public string TargetSlotText => Carousel is { TargetSlot: int target } position
         ? DescribeSlot(position, target) : "—";
+    public bool CanEditSettings => !IsSimulation || (!IsOnline && !_writing && !_stopQueued && _pending == null) ||
+        (IsHealthy && Carousel?.CanSelect == true && !_motionRequested && !_writing && !_stopQueued && _pending == null);
+    public string ConfigurationError => IsOnline ? _snapshot?.ConfigurationError ?? "" : "";
     public bool DoorReady => IsHealthy && Carousel?.ReadyAtDoor == true &&
         !_writing && !_stopQueued && _pending == null && _automaticSlot == null;
     public string DoorStateText => Carousel is null ? (IsSimulation ? "Keine Positionsdaten" : "Referenzfahrt fehlt") :
@@ -256,7 +263,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
             _automaticSlot = null;
             _motionRequested = false;
             _stopObserved = MeasuredStill && _snapshot?.Wr8005 == 0;
-            CommandStatus = position.ReadyAtDoor == true && position.DoorSlot == requested
+            CommandStatus = position.ReadyAtDoor == true && position.IsAtDoor(requested)
                 ? $"Simulation: Fach {requested} erreicht."
                 : "Simulation: Fachfahrt beendet, Zielfach nicht erreicht.";
         }
@@ -272,7 +279,8 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
             nameof(LastCommandInfo), nameof(Warnings), nameof(MovementText), nameof(MotionHint),
             nameof(CanStartManual), nameof(CanStartTest), nameof(CanSetRpm), nameof(CanSetRaw),
             nameof(Carousel), nameof(CarouselFrame), nameof(CanMoveToSlot), nameof(DoorSlotText),
-            nameof(TargetSlotText), nameof(DoorReady), nameof(DoorStateText), nameof(SlotSelectionHint) })
+            nameof(TargetSlotText), nameof(DoorReady), nameof(DoorStateText), nameof(SlotSelectionHint),
+            nameof(CanEditSettings), nameof(ConfigurationError) })
             OnPropertyChanged(property);
     }
 

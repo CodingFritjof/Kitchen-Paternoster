@@ -42,7 +42,7 @@
                     <TextBlock Grid.Column="1" Text="{Binding Backend.DriverRpm, StringFormat={}{0} U/min}"
                                Classes="label" VerticalAlignment="Center"/>
                 </Grid>
-                <controls:CarouselDiagram Height="260" Frame="{Binding Backend.CarouselFrame}"/>
+                <controls:CarouselDiagram Height="260" Frame="{Binding Backend.CarouselFrame}" ConfiguredDoorCount="{Binding ConfiguredDoorCount}" ConfiguredSlotCount="{Binding ConfiguredSlotCount}"/>
                 <TextBlock Text="{Binding SlotConfigurationInfo}" Classes="label" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
@@ -50,8 +50,8 @@
             <StackPanel Spacing="7">
                 <Border Classes="doorStatus" Classes.ready="{Binding Backend.DoorReady}">
                     <StackPanel Spacing="3">
-                        <TextBlock Text="An der Tür" Classes="label"/>
-                        <TextBlock Text="{Binding Backend.DoorSlotText}" FontSize="23" FontWeight="Bold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding DoorTitle}" Classes="label"/>
+                        <TextBlock Text="{Binding Backend.DoorSlotText}" FontSize="19" FontWeight="Bold" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding Backend.DoorStateText}" FontSize="15" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
@@ -62,7 +62,7 @@
                 <ItemsControl ItemsSource="{Binding Slots}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <UniformGrid Columns="2"/>
+                            <WrapPanel ItemWidth="116"/>
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
