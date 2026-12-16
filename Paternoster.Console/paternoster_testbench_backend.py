@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 
+import argparse
 import json
 import os
 import sys
 import threading
 import time
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from bridge_protocol import CommandSession
+from homing import Homing, HomingConfig
+from reference_inputs import ReferenceInputs
+from carousel import Carousel
 from typing import Optional
 
 try:
@@ -40,7 +44,7 @@ COMMAND_FILE = TMP_ROOT / "Ui" / "paternoster_command.json"
 GPIO_A = 17
 GPIO_B = 27
 GPIO_Z = 22
-USE_INDEX = True
+USE_INDEX = False
 PPR = 600
 COUNTS_PER_REV = PPR * 4
 ENCODER_SIGN = +1
@@ -48,9 +52,8 @@ ENCODER_SIGN = +1
 # --------------------------------------------------
 # Loop-Konfiguration
 # --------------------------------------------------
-STATUS_INTERVAL_SEC = 0.20
+STATUS_INTERVAL_SEC = 0.05
 STALE_AFTER_SEC = 2.0
-DEFAULT_TARGET_RPM = 2.0
 DEFAULT_RAMP_SEC = 1.5
 AUTO_INIT_DRIVER = True
 
@@ -71,6 +74,7 @@ class EncoderState:
     position_counts: int = 0
     last_direction: int = 0
     index_count: int = 0
+    invalid_transitions: int = 0
 
 
 class QuadratureEncoder:
@@ -85,10 +89,11 @@ class QuadratureEncoder:
         0b1110: +1,
     }
 
-    def __init__(self, gpio_a: int, gpio_b: int, gpio_z: Optional[int] = None):
+    def __init__(self, gpio_a: int, gpio_b: int, gpio_z: Optional[int] = None, sign: int = ENCODER_SIGN):
         self.gpio_a = gpio_a
         self.gpio_b = gpio_b
         self.gpio_z = gpio_z
+        self.sign = sign
         self.state = EncoderState()
         self._lock = threading.Lock()
         self._chip = None
@@ -102,25 +107,27 @@ class QuadratureEncoder:
         b = lgpio.gpio_read(self._chip, self.gpio_b)
         return ((a & 1) << 1) | (b & 1)
 
-    def _handle_ab_change(self) -> None:
-        new_ab = self._read_ab()
+    def _lgpio_ab_callback(self, chip, gpio, level, tick):
+        if level not in (0, 1):
+            return
         with self._lock:
             prev_ab = self._last_ab
-            key = (prev_ab << 2) | new_ab
-            delta = self.TRANSITIONS.get(key, 0)
-            if delta != 0:
-                delta *= ENCODER_SIGN
+            # Use the actual queued edge, not the current GPIO levels:
+            # several transitions may have arrived before Python runs.
+            bit = 2 if gpio == self.gpio_a else 1
+            new_ab = (prev_ab & ~bit) | (bit if level else 0)
+            delta = self.TRANSITIONS.get((prev_ab << 2) | new_ab, 0)
+            if delta:
+                delta *= self.sign
                 self.state.position_counts += delta
                 self.state.last_direction = delta
+            else:
+                self.state.invalid_transitions += 1
             self._last_ab = new_ab
 
-    def _handle_index(self) -> None:
+    def _handle_index(self):
         with self._lock:
             self.state.index_count += 1
-
-    def _lgpio_ab_callback(self, chip, gpio, level, tick):
-        if level in (0, 1):
-            self._handle_ab_change()
 
     def _lgpio_z_callback(self, chip, gpio, level, tick):
         if level == 1:
@@ -128,10 +135,10 @@ class QuadratureEncoder:
 
     def start(self) -> None:
         self._chip = lgpio.gpiochip_open(0)
-        lgpio.gpio_claim_input(self._chip, self.gpio_a)
-        lgpio.gpio_claim_input(self._chip, self.gpio_b)
+        lgpio.gpio_claim_alert(self._chip, self.gpio_a, lgpio.BOTH_EDGES)
+        lgpio.gpio_claim_alert(self._chip, self.gpio_b, lgpio.BOTH_EDGES)
         if self.gpio_z is not None:
-            lgpio.gpio_claim_input(self._chip, self.gpio_z)
+            lgpio.gpio_claim_alert(self._chip, self.gpio_z, lgpio.RISING_EDGE)
         self._last_ab = self._read_ab()
         self._cb_a = lgpio.callback(self._chip, self.gpio_a, lgpio.BOTH_EDGES, self._lgpio_ab_callback)
         self._cb_b = lgpio.callback(self._chip, self.gpio_b, lgpio.BOTH_EDGES, self._lgpio_ab_callback)
@@ -152,26 +159,112 @@ class QuadratureEncoder:
         except Exception:
             pass
 
+    @property
+    def invalid_transitions(self):
+        with self._lock:
+            return self.state.invalid_transitions
+
     def snapshot(self):
         with self._lock:
             return self.state.position_counts, self.state.last_direction, self.state.index_count
 
 
 class UiBridgeBackend:
-    def __init__(self):
-        self.encoder = QuadratureEncoder(GPIO_A, GPIO_B, GPIO_Z if USE_INDEX else None)
+    def __init__(self, args):
+        self.args = args
+        self.encoder = QuadratureEncoder(GPIO_A, GPIO_B, GPIO_Z if USE_INDEX else None, args.encoder_sign)
         self.driver_state = DriverState()
         self.driver = BLD510B(PORT, BAUDRATE, DEVICE_ID, self.driver_state)
         self.running = True
         self.last_command_mtime = None
         self.session = CommandSession()
         self.last_counts = 0
-        self.last_sample_time = time.time()
+        self.last_sample_time = time.monotonic()
         self.encoder_rpm = 0.0
         self.last_encoder_update_utc = utc_now_iso()
         self.last_command_info = "Noch kein Befehl"
         self.backend_state = "starting"
         self.connection_text = "Initialisierung läuft"
+        self.inputs = None
+        self.status = None
+        self.homing = Homing(HomingConfig(args.home_max_counts or 1, args.home_timeout,
+                                          1 if args.home_direction == "forward" else -1),
+                             self.start_reference_drive, self.safe_stop)
+        self.reference = self.doors_closed = None
+        self.last_invalid = 0
+        self.still_since = None
+        self.last_still_counts = None
+        self.stop_failed = False
+        self.door_count = None
+        self.started = False
+
+    def safe_stop(self):
+        # Try both writes independently, even if the first fails.
+        errors = []
+        for operation in (self.driver.stop_natural, lambda: self.driver.set_speed_raw(0)):
+            try:
+                operation()
+            except Exception as exc:
+                errors.append(str(exc))
+        if errors:
+            self.stop_failed = True
+            raise RuntimeError("; ".join(errors))
+        self.stop_failed = False
+        self.still_since = None
+
+    def start_reference_drive(self, direction):
+        self.driver.set_ramp(DEFAULT_RAMP_SEC, DEFAULT_RAMP_SEC)
+        (self.driver.set_forward if direction > 0 else self.driver.set_reverse)()
+        self.driver.set_speed_raw(1)
+        self.driver.start()
+
+    def healthy(self):
+        return self.status is not None and not self.status["faults"] and not self.stop_failed
+
+    def measured_still(self):
+        return (self.status is not None and not self.status["enabled"] and
+                self.status["wr_8005"] == 0 and abs(self.status["actual_output_rpm_swapped"]) <= .1
+                and abs(self.encoder_rpm) <= .1)
+
+    def confirmed_still(self):
+        return self.still_since is not None and time.monotonic() - self.still_since >= .5
+
+    def can_home(self):
+        return (self.args.enable_homing and self.healthy() and self.doors_closed is True
+                and self.reference is not None and self.confirmed_still()
+                and not self.homing.active)
+
+    def sample_inputs(self, now):
+        self.reference, self.doors_closed = self.inputs.read(now)
+        if self.args.enable_homing:
+            # Settings may be edited externally. Fail closed if door configuration changes.
+            config = Carousel.from_settings(TMP_ROOT / "Ui")
+            if config.door_count != self.door_count:
+                self.doors_closed = False
+
+    def update_motion(self, now, counts):
+        invalid = self.encoder.invalid_transitions
+        encoder_ok = invalid == self.last_invalid
+        self.last_invalid = invalid
+        still = self.measured_still()
+        if not still or self.last_still_counts != counts:
+            self.still_since = None
+        elif self.still_since is None:
+            self.still_since = now
+        self.last_still_counts = counts
+        if self.homing.active:
+            speed_ok = abs(self.status["actual_output_rpm_swapped"]) <= 2.5
+            drive_ok = self.homing.state == "settling" or (
+                self.status["enabled"] and self.status["wr_8005"] == 1)
+            self.homing.tick(now, counts, self.reference, self.doors_closed,
+                             self.healthy() and encoder_ok and speed_ok and drive_ok, still)
+        elif self.args.enable_homing and (not self.healthy() or self.doors_closed is not True):
+            if self.status["enabled"] or self.status["wr_8005"] != 0:
+                self.safe_stop()
+        if not encoder_ok or not self.healthy():
+            if self.homing.origin is not None:
+                self.homing.invalidate("Encoder- oder Treiberfehler: Referenz verloren")
+
 
     def initialize(self) -> None:
         TMP_ROOT.mkdir(parents=True, exist_ok=True)
@@ -183,8 +276,17 @@ class UiBridgeBackend:
             self.last_command_mtime = COMMAND_FILE.stat().st_mtime_ns
         except FileNotFoundError:
             self.last_command_mtime = None
-        self.encoder.start()
         self.driver.connect()
+        self.started = True
+        self.safe_stop()
+        self.encoder.start()
+        self.inputs = ReferenceInputs(lgpio, self.encoder._chip, self.args.reference_gpio,
+                                      self.args.reference_active_high, tuple(self.args.door_gpios))
+        self.inputs.start()
+        if self.args.enable_homing:
+            self.door_count = Carousel.from_settings(TMP_ROOT / "Ui").door_count
+            if len(self.args.door_gpios) != self.door_count:
+                raise ValueError("Anzahl Tür-GPIOs muss der Schrankkonfiguration entsprechen")
 
         if AUTO_INIT_DRIVER:
             self.driver.fix_8002()
@@ -195,19 +297,17 @@ class UiBridgeBackend:
             time.sleep(0.05)
             self.driver.set_ramp(DEFAULT_RAMP_SEC, DEFAULT_RAMP_SEC)
             time.sleep(0.05)
-            self.driver.set_speed_output_rpm(DEFAULT_TARGET_RPM)
-            time.sleep(0.05)
+            self.safe_stop()
 
         self.backend_state = "online"
         self.connection_text = f"Backend verbunden, Port {PORT}"
 
     def shutdown(self) -> None:
-        try:
-            self.driver.set_speed_raw(0)
-            time.sleep(0.2)
-            self.driver.stop_natural()
-        except Exception:
-            pass
+        if self.started:
+            try:
+                self.safe_stop()
+            except Exception as exc:
+                print(f"STOP nicht bestätigt: {exc}", file=sys.stderr)
         try:
             self.driver.close()
         except Exception:
@@ -218,7 +318,7 @@ class UiBridgeBackend:
             pass
 
     def compute_encoder_metrics(self) -> tuple[int, str, int, float]:
-        now = time.time()
+        now = time.monotonic()
         counts, direction_raw, index_count = self.encoder.snapshot()
         dt = max(1e-6, now - self.last_sample_time)
         delta_counts = counts - self.last_counts
@@ -236,46 +336,29 @@ class UiBridgeBackend:
 
         return counts, direction, index_count, self.encoder_rpm
 
-    def write_status(self) -> None:
-        counts, direction, index_count, encoder_rpm = self.compute_encoder_metrics()
-
-        try:
-            s = self.driver.read_status()
-            fault_text = ", ".join(s["faults"]) if s["faults"] else "none"
-            payload = {
-                "TimestampUtc": utc_now_iso(),
-                "BackendState": self.backend_state,
-                "ConnectionText": self.connection_text,
-                "Wr8005": int(s["wr_8005"]),
-                "TargetOutputRpm": float(s["estimated_target_output_rpm"]),
-                "DriverOutputRpm": float(s["actual_output_rpm_swapped"]),
-                "EncoderRpm": float(encoder_rpm),
-                "EncoderCounts": int(counts),
-                "IndexCount": int(index_count),
-                "Direction": direction,
-                "FaultHex": f"0x{int(s['fault_raw']):04X}",
-                "FaultText": fault_text,
-                "LastCommandInfo": self.last_command_info,
-                "Warnings": s.get("warnings", []),
-            }
-        except Exception as ex:
-            payload = {
-                "TimestampUtc": utc_now_iso(),
-                "BackendState": "error",
-                "ConnectionText": f"Status lesen fehlgeschlagen: {ex}",
-                "Wr8005": 0,
-                "TargetOutputRpm": 0.0,
-                "DriverOutputRpm": 0.0,
-                "EncoderRpm": float(encoder_rpm),
-                "EncoderCounts": int(counts),
-                "IndexCount": int(index_count),
-                "Direction": direction,
-                "FaultHex": "0x0000",
-                "FaultText": "status read error",
-                "LastCommandInfo": self.last_command_info,
-                "Warnings": [],
-            }
-
+    def write_status(self, counts, direction, index_count, encoder_rpm):
+        s = self.status
+        payload = {
+            "TimestampUtc": utc_now_iso(),
+            "BackendState": self.backend_state,
+            "ConnectionText": self.connection_text,
+            "Wr8005": int(s["wr_8005"]),
+            "TargetOutputRpm": float(s["estimated_target_output_rpm"]),
+            "DriverOutputRpm": float(s["actual_output_rpm_swapped"]),
+            "EncoderRpm": float(encoder_rpm),
+            "EncoderCounts": int(counts),
+            "IndexCount": int(index_count),
+            "EncoderInvalidTransitions": self.encoder.invalid_transitions,
+            "Direction": direction,
+            "FaultHex": f"0x{int(s['fault_raw']):04X}",
+            "FaultText": ", ".join(s["faults"]) if s["faults"] else "none",
+            "LastCommandInfo": self.last_command_info,
+            "Warnings": s.get("warnings", []),
+            "Homing": self.homing.snapshot(counts, self.reference, self.doors_closed,
+                                           self.can_home(), self.args.enable_homing),
+            "DoorInputs": self.inputs.door_levels,
+            "ManualAllowed": self.args.bench,
+        }
         payload.update(self.session.snapshot(), Simulation=False)
         atomic_write_text(STATUS_FILE, json.dumps(payload, indent=2, ensure_ascii=False))
 
@@ -303,6 +386,21 @@ class UiBridgeBackend:
         action = str(cmd.get("Action") or cmd.get("action") or "").strip().lower()
         try:
             self.session.begin(cmd)
+            if self.homing.active and action not in ("stop", "brake"):
+                raise ValueError("Referenzfahrt läuft – zuerst STOP")
+            if action == "home":
+                if not self.can_home():
+                    raise ValueError("Referenzfahrt gesperrt: Freigabe, Türen, Sensor und Stillstand prüfen")
+                self.homing.start(time.monotonic(), self.encoder.snapshot()[0],
+                                  self.reference, self.doors_closed, self.confirmed_still())
+                self.last_command_info = "Referenzfahrt gestartet"
+                self.session.result = "ok"
+                return
+            if action not in ("stop", "brake"):
+                if not self.args.bench:
+                    raise ValueError("Manuelle Motorbefehle nur im getrennten Prüfstand-Modus (--bench)")
+                if not self.healthy():
+                    raise ValueError("Treiberfehler – STOP und Diagnose erforderlich")
             wr_8005 = 0 if action == "stop" else int(cmd.get("Wr8005") or cmd.get("wr8005") or 0)
             target_rpm = 0.0 if action == "stop" else float(cmd.get("TargetOutputRpm") or cmd.get("targetOutputRpm") or 0.0)
             if action == "start_forward":
@@ -322,9 +420,10 @@ class UiBridgeBackend:
                 self.driver.start()
                 self.last_command_info = f"start_reverse, rpm={target_rpm:.2f}, raw={wr_8005}"
             elif action == "stop":
-                self.driver.set_speed_raw(0)
-                time.sleep(0.1)
-                self.driver.stop_natural()
+                if self.homing.active:
+                    self.homing.abort("Referenzfahrt per STOP abgebrochen", cancelled=True)
+                else:
+                    self.safe_stop()
                 self.last_command_info = "stop"
             elif action == "set_raw":
                 self.driver.set_speed_raw(wr_8005)
@@ -333,7 +432,12 @@ class UiBridgeBackend:
                 self.driver.set_speed_output_rpm(target_rpm)
                 self.last_command_info = f"set_target_rpm {target_rpm:.2f}"
             elif action == "brake":
-                self.driver.stop_brake()
+                if self.homing.active:
+                    self.homing.abort("Referenzfahrt abgebrochen", cancelled=True)
+                elif self.args.bench:
+                    self.driver.stop_brake()
+                else:
+                    self.safe_stop()
                 self.last_command_info = "brake"
             elif action == "release_brake":
                 self.driver.release_brake()
@@ -356,6 +460,13 @@ class UiBridgeBackend:
         except Exception as ex:
             self.session.result = "error"
             self.last_command_info = f"Befehlsfehler bei {action}: {ex}"
+            if self.stop_failed:
+                raise
+            if not isinstance(ex, (ValueError, KeyError, TypeError)):
+                if self.homing.active:
+                    self.homing.abort(str(ex))
+                else:
+                    self.safe_stop()
 
     def loop(self) -> None:
         print("Paternoster Testbench Backend")
@@ -368,30 +479,48 @@ class UiBridgeBackend:
         self.initialize()
 
         while self.running:
+            # One Modbus status read per cycle. Any read/GPIO exception exits
+            # to shutdown; never continue a blind homing movement.
+            self.status = self.driver.read_status()
+            now = time.monotonic()
+            self.sample_inputs(now)
+            metrics = self.compute_encoder_metrics()
+            self.update_motion(now, metrics[0])
             self.handle_command()
-            self.write_status()
-
-            try:
-                status = self.driver.read_status()
-                print(
-                    f"\rwr={status['wr_8005']:>3} | tgt={status['estimated_target_output_rpm']:>6.2f} | "
-                    f"drv={status['actual_output_rpm_swapped']:>7.3f} | enc={self.encoder_rpm:>7.3f} | "
-                    f"cnt={self.last_counts:>8} | fault=0x{status['fault_raw']:04X} | cmd={self.last_command_info[:40]:<40}",
-                    end="",
-                    flush=True,
-                )
-            except Exception:
-                pass
-
+            self.write_status(*metrics)
             time.sleep(STATUS_INTERVAL_SEC)
 
 
 def main() -> None:
-    backend = UiBridgeBackend()
+    parser = argparse.ArgumentParser(description="Paternoster Hardware-Backend")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--bench", action="store_true",
+                       help="Nur entkoppelter, beaufsichtigter Motorprüfstand; keine Referenzfahrt")
+    modes.add_argument("--enable-homing", action="store_true",
+                       help="Referenzfahrt bewusst freigeben, Türen und unabhängige Abschaltung vorausgesetzt")
+    parser.add_argument("--home-max-counts", type=int, help="Gemessene maximale Suchstrecke in Encoder-Counts")
+    parser.add_argument("--home-timeout", type=float, default=120)
+    parser.add_argument("--home-direction", choices=("forward", "reverse"), default="forward")
+    parser.add_argument("--encoder-sign", type=int, choices=(-1, 1), default=1)
+    parser.add_argument("--reference-gpio", type=int, default=23)
+    parser.add_argument("--reference-active-high", action="store_true")
+    parser.add_argument("--door-gpios", nargs="+", type=int, default=[24])
+    args = parser.parse_args()
+    pins = (GPIO_A, GPIO_B, args.reference_gpio, *args.door_gpios)
+    if len(args.door_gpios) not in (1, 2) or len(set(pins)) != len(pins) or any(p < 2 or p > 27 for p in pins):
+        parser.error("Eindeutige BCM-GPIOs 2–27, ein oder zwei Türkontakte")
+    if args.enable_homing and (args.home_max_counts is None or args.home_max_counts <= 0):
+        parser.error("--enable-homing erfordert eine gemessene positive --home-max-counts Grenze")
+    if not 0 < args.home_timeout <= 300:
+        parser.error("--home-timeout muss >0 und <=300 Sekunden sein")
+    backend = UiBridgeBackend(args)
     try:
         backend.loop()
     except KeyboardInterrupt:
         print("\nAbbruch per Ctrl+C")
+    except Exception as exc:
+        print(f"Backendfehler: {exc}", file=sys.stderr)
+        raise
     finally:
         backend.running = False
         backend.shutdown()
