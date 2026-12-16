@@ -145,6 +145,17 @@ def main():
                 wait_for(lambda: not read().get("Carousel", {}).get("Moving") and
                          read().get("Carousel", {}).get("TargetSlot") is None, "STOP cancelled trip")
                 capture("10-stopped")
+                # Reference operation is initiated through the real Status UI.
+                click(447, 30)
+                wait_for(lambda: read().get("Homing", {}).get("CanStart"), "homing available")
+                capture("12-reference-ready")
+                button_command(590, 149, "home")
+                wait_for(lambda: read().get("Homing", {}).get("Active"), "reference search active")
+                capture("13-reference-search")
+                button_command(730, 448, "stop")
+                wait_for(lambda: read().get("Homing", {}).get("State") == "cancelled" and
+                         not read().get("Carousel", {}).get("Moving"), "reference cancelled")
+                capture("14-reference-cancelled")
                 sim.send_signal(signal.SIGINT)
                 sim.wait(timeout=5)
                 wait_for(lambda: read().get("BackendState") == "offline", "offline snapshot")

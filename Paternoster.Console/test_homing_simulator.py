@@ -34,6 +34,14 @@ class SimulatorHomingTests(unittest.TestCase):
         self.advance(sim)
         self.assertEqual(sim.homing.state, "referenced", sim.homing.detail)
 
+    def test_small_model_homing(self):
+        from carousel import Carousel
+        for ratio in (.25, .5, 2):
+            sim = Simulator(Carousel(revs_per_loop=ratio), unreferenced=True)
+            sim.command(dict(Action="home"))
+            self.advance(sim)
+            self.assertEqual(sim.homing.state, "referenced", sim.homing.detail)
+
     def test_missing_sensor(self):
         sim = Simulator(unreferenced=True, missing_reference=True)
         sim.command(dict(Action="home"))

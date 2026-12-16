@@ -37,7 +37,7 @@ Fachplatzes vertikal versetzt. Der reale Schrank soll zwei nebeneinanderliegende
 fährt die kürzeste Strecke zu einer der beiden Türen.
 
 Die Konfiguration wird atomar unter `tmp/simulation/Ui/carousel_settings.json`
-gespeichert (Hardware-Modus: `tmp/Ui/carousel_settings.json`, nur Metadaten).
+gespeichert (Hardware-Modus: `tmp/Ui/carousel_settings.json`, Fachkonfiguration und Anzahl der erwarteten Türkontakte).
 Beispiel:
 ```json
 {"SlotCount": 8, "DoorCount": 2, "SlotNames": ["Tassen", "Teller", "Gläser", "Vorräte", "Schüsseln", "Besteck", "Töpfe", "Sonstiges"], "RevsPerLoop": 2}
@@ -50,6 +50,10 @@ sind Modellannahmen und keine realen Sensoren oder Türfreigaben. Die Mechanik
 und die tatsächliche Übersetzung müssen noch kalibriert werden.
 Bei Deployment `tmp/` vom löschenden rsync ausschließen oder die Konfiguration
 separat sichern.
+
+### Referenzfahrt
+
+`python3 Paternoster.Console/simulator.py --unreferenced` startet ohne gültigen Nullpunkt. In **Status → Referenzfahrt starten** wird der virtuelle Magnet gesucht; die Fachwahl ist bis zum Erfolg gesperrt. `--missing-reference` testet die Abbruchgrenzen. Details: [Referenzfahrt](../docs/REFERENCE_HOMING.md).
 
 ### Manuell und Testbench
 
@@ -72,8 +76,6 @@ UI und Console gemeinsam aktualisieren: Nicht-STOP-Befehle benötigen die
 aktuelle Backend-Sitzungs-ID, eine Befehls-ID und einen gültigen UTC-Zeitstempel.
 Alte UI-Versionen können deshalb nicht mehr starten.
 
-Die eigentliche GPIO-/Motorsteuerung bleibt unverändert. Encoder/Z-Kanal,
-Port-Erkennung, Watchdog, sichere Zustandsmaschine und Hardware-Abschaltung
-sind weiterhin offen (#1, #2). Bis zur Prüfung nur beaufsichtigte
-Inbetriebnahme. Der Software-STOP hängt von Dateisystem und Backend ab,
-eine Quittierung bestätigt keine physische Abschaltung.
+Der Standardstart ist jetzt Diagnosebetrieb ohne Fahrfreigabe. `--bench` ist nur für den entkoppelten, beaufsichtigten Motorprüfstand bestimmt; Referenzfahrt wird ausschließlich mit `--enable-homing` und einer gemessenen `--home-max-counts` Grenze freigegeben. Der neue GPIO-Test `reference_inputs.py` funktioniert auch ohne angeschlossenen Motor. [Schritt-für-Schritt-Anleitung und Pinbelegung](../docs/REFERENCE_HOMING.md).
+
+Der A/B-Encoder verwendet jetzt lgpio-Alerts; Z bleibt deaktiviert. Reale Parametrierung, zuverlässige Encoder-Erfassung, Bremsweg, Watchdog und unabhängige Hardware-Abschaltung sind weiterhin zu prüfen (#1, #2, #4). Software-STOP hängt von Dateisystem und Backend ab; eine Quittierung bestätigt keine physische Abschaltung.

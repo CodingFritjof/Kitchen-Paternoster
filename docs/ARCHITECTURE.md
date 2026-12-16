@@ -12,6 +12,7 @@ flowchart LR
     Core <-->|"RS485 / Modbus"| Driver["Motorcontroller<br/>BLD-510B"]
     Driver --> Motor["Motor und Fachumlauf"]
     Encoder["Encoder A/B"] --> Core
+    Sensors["Referenzsensor + Türkontakte"] --> Core
     UI <-.->|"alternativer Modus"| Simulator["Python-Simulator"]
 ```
 
@@ -27,7 +28,7 @@ Der Datenaustausch erfolgt lokal über JSON-Dateien. Die Simulation nutzt einen 
 
 - **Fächer:** Übersicht; im erweiterten Simulator auch animierte Bewegung und Auswahl eines Fachs.
 - **Manuell:** Richtung und Drehzahl für die Inbetriebnahme.
-- **Status:** Verbindung, Fehler und Warnungen.
+- **Status:** Verbindung, Fehler, Referenzfahrt, Magnet- und Türzustand sowie Encoder-Nullpunkt.
 - **Testbench:** Soll-, Treiber- und Encoderwerte vergleichen.
 - **Status → Einstellungen:** Fachanzahl, Fachnamen, eine oder zwei Türen und Modellübersetzung (PR #10).
 
@@ -35,7 +36,7 @@ Der Datenaustausch erfolgt lokal über JSON-Dateien. Die Simulation nutzt einen 
 
 Das Ziel ist ein umlaufendes Regal mit standardmäßig acht Fächern. Zwei Türen sollen **nebeneinander** liegen und den Zugang zu zwei Fächern ermöglichen. Die Animation in PR #10 modelliert zurzeit zwei vertikal versetzte Positionen. Das ist eine vorläufige Modellannahme und wird später korrigiert.
 
-Im Simulator wird die Position aus der modellierten Bewegung ermittelt. Auf echter Hardware müssen Referenzsensor, Encoder, Übersetzung und Fachpositionen noch zuverlässig erfasst und kalibriert werden.
+Im Simulator wird die Position aus der modellierten Bewegung ermittelt. Der Referenzablauf ist als gemeinsamer Zustandsautomat für Simulation und Hardware vorbereitet. Er sucht einen Magneten bei geschlossenen Türen und speichert den Encoder-Nullpunkt erst nach bestätigtem Stillstand. Vor der echten Fachwahl müssen Encoder, Sensor, Übersetzung, Nachlauf und Fachpositionen noch vermessen werden. [Referenzfahrt vorbereiten](REFERENCE_HOMING.md).
 
 ## Entwicklungsstand und Sicherheit
 

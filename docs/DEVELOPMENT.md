@@ -8,7 +8,7 @@ Ziel: motorisiertes Umlaufregal für hohe Küchenräume, bedienbar über einen l
 
 - `master`: Avalonia-Oberfläche, Python-Hardwarekern, Simulator, Messdaten und Doku.
 - `main`: öffentliche Einstiegsseite; Hauptbranch-Konsolidierung bleibt offen (#6).
-- Diese Fassung auf `feature/4-carousel-settings` enthält die Erweiterungen aus PR #10.
+- PR #10 ist integriert; Referenzfahrt wird im Branch `feature/reference-homing` ergänzt.
 - UI: .NET 10, Avalonia 11.3.12, CommunityToolkit.Mvvm 8.2.1.
 
 ## Architektur
@@ -50,8 +50,7 @@ Dateien werden gemeldet, das bisherige Modell bleibt aktiv. Bei einer geänderte
 Fachanzahl oder Übersetzung wird der simulierte Ursprung zurückgesetzt.
 Ein altes `slots.json` wird als Migrationspfad gelesen, solange keine neue
 Konfiguration existiert. Auf echter Hardware bleibt die Position unbekannt,
-bis Referenzfahrt und Kalibrierung umgesetzt sind (#4); Einstellungen sind dort
-nur Metadaten, keine Motorregister oder Türfreigabe.
+bis die Fachpositionen real kalibriert sind (#4); die Referenzfahrt liefert einen relativen Encoder-Nullpunkt. Die konfigurierte Türanzahl muss mit den GPIO-Eingängen übereinstimmen. Keine Türfreigabe.
 Die Konfiguration bei einem rsync mit `--delete` schützen.
 
 ### Simulationspositionen
@@ -75,7 +74,7 @@ Ziel geklemmt. Das entspricht keinem vermessenen realen Bremsverhalten.
 `DoorSlots` ist nur innerhalb ±6 % eines Fachabstands befüllt. `ReadyAtDoor`
 gilt nur, wenn alle konfigurierten Öffnungen im ruhenden, fehlerfreien Modell ausgerichtet sind. STOP und Fehler löschen das
 Fahrtziel. Simulationsneustart setzt den Ursprung zurück. Keine tatsächliche
-Türentriegelung oder Referenzfahrt; die reale Motoransteuerung bleibt unverändert.
+Türentriegelung. Die Referenzfahrt kann zusätzlich im Modell ausgeführt werden.
 
 Manuell: RPM (0,5–20), Fahrtrichtung, laufende Fahrt bis STOP. Testbench: zusätzlich
 Raw 1–20 (gemessener Low-range-Bereich), Soll-/Treiber-/Encoder-RPM, Counts und
@@ -84,10 +83,16 @@ Die Grenzen sind UI-Eingabegrenzen, **keine mechanischen Sicherheitsgrenzen**.
 Die UI verlangt vor dem ersten Start und nach Richtungswechsel/Verbindungsverlust
 einen verarbeiteten STOP und Null-Drehzahl (Toleranz 0,1 RPM, Raw=0).
 Fehlende oder falsche Encoderwerte können dabei einen Stillstand vortäuschen.
-Sicheres Jog-Loslassen, Kalibrierung und Referenzfahrt sind nicht implementiert.
+Sicheres Jog-Loslassen und reale Fachkalibrierung sind offen. Hardware-Manuell ist ausschließlich im expliziten entkoppelten Prüfstandmodus verfügbar.
 Status: Verbindung, Warnungen und letzte Befehlsmeldung. Globaler Software-STOP
 außerhalb des scrollbar dargestellten Seiteninhalts. Auf kleinen Displays wird
 das Fenster automatisch an die verfügbare Desktopfläche maximiert.
+
+## Referenzfahrt
+
+`home` verwendet dieselbe Sitzung und ACK-Hülle wie andere Befehle. `Homing` enthält `State`, `Active`, `Referenced`, `Available`, `CanStart`, `SensorActive`, `DoorsClosed`, `OriginCounts`, `RelativeCounts`, `TravelCounts`, `ElapsedSeconds`, `MaxCounts`, `TimeoutSeconds`, `Detail`. `DoorInputs` enthält die gemeldeten geschlossenen Kontakte. `ManualAllowed` steuert die manuelle UI; der Hardwarekern prüft die Freigabe selbst. `EncoderInvalidTransitions` zählt inkonsistente/redundante A/B-Ereignisse. Ein ACK ist nur die Befehlsannahme; der erfolgreiche Endzustand steht separat in `Homing`.
+
+Gemeinsamer Automat: `unreferenced → clearing (optional) → seeking → settling → referenced`, Fehler und STOP führen zu `error`/`cancelled`. Timeout, kumulierter Fahrweg, fehlende oder falsche Encoderbewegung und offene Tür werden überwacht. Relative Counts beziehen sich auf die erkannte Marke, nicht auf den Punkt nach dem Nachlauf. Hardware-Referenz verfällt beim Neustart; reale Fachwahl bleibt gesperrt. Die GPIO-/Modbus-Schleife ist nicht sicherheitsgerichtet. [Inbetriebnahme und Grenzen](REFERENCE_HOMING.md).
 
 ## Inbetriebnahme
 
@@ -95,7 +100,7 @@ Pi 3 B+, Debian Trixie laut Projektgespräch, Python 3.13 venv mit lgpio 0.2.2.0
 Encoder GPIO17/27 (BCM), kein Z am aktuellen Encoder. 600 PPR ist zu verifizieren.
 Pegelwandler und Ausgangstyp prüfen; GPIO niemals mit ungeprüften 5 V verbinden.
 Motorregister 0x8005 und 0x8018, Byte-Reihenfolge laut bisheriger Inbetriebnahme prüfen.
-Aktueller Hardwarekern hat offene GPIO- und Sicherheitsbefunde (#1, #2).
+Hardwarekern nutzt gpio_claim_alert und die empfangenen A/B-Flanken; die reale Erfassung und Sicherheitsbefunde (#1, #2) sind weiterhin zu prüfen.
 
 UI aus Paternoster.UI auf Entwicklungsrechner veröffentlichen:
 `dotnet publish -c Release -r linux-arm64 --self-contained true`
