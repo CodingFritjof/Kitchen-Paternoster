@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -514,11 +515,17 @@ def main() -> None:
     if not 0 < args.home_timeout <= 300:
         parser.error("--home-timeout muss >0 und <=300 Sekunden sein")
     backend = UiBridgeBackend(args)
+    def terminate(signum, frame):
+        backend.running = False
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, terminate)
+    failure = None
     try:
         backend.loop()
     except KeyboardInterrupt:
         print("\nAbbruch per Ctrl+C")
     except Exception as exc:
+        failure = str(exc)
         print(f"Backendfehler: {exc}", file=sys.stderr)
         raise
     finally:
@@ -527,7 +534,8 @@ def main() -> None:
         try:
             atomic_write_text(STATUS_FILE, json.dumps({
                 "TimestampUtc": utc_now_iso(), "BackendState": "offline",
-                "ConnectionText": "Backend beendet; Stillstand nicht bestätigt",
+                "ConnectionText": ("Backendfehler: " + failure if failure else "Backend beendet")
+                    + "; Stillstand nicht bestätigt",
                 "Simulation": False, **backend.session.snapshot(),
             }))
         except Exception:

@@ -94,9 +94,31 @@ public sealed class BackendSnapshot
     public string? LastCommandResult { get; init; }
     public CarouselSnapshot? Carousel { get; init; }
     public string? ConfigurationError { get; init; }
+    public HomingSnapshot? Homing { get; init; }
+    public bool[]? DoorInputs { get; init; }
+    public bool? ManualAllowed { get; init; }
+    public long? EncoderInvalidTransitions { get; init; }
 }
 
-// The physical backend does not currently publish this optional object.
+public sealed class HomingSnapshot
+{
+    public string? State { get; init; }
+    public string? Detail { get; init; }
+    public bool Active { get; init; }
+    public bool Referenced { get; init; }
+    public bool? SensorActive { get; init; }
+    public bool? DoorsClosed { get; init; }
+    public bool CanStart { get; init; }
+    public bool Available { get; init; }
+    public double? OriginCounts { get; init; }
+    public double? RelativeCounts { get; init; }
+    public double? TravelCounts { get; init; }
+    public double? ElapsedSeconds { get; init; }
+    public double? MaxCounts { get; init; }
+    public double? TimeoutSeconds { get; init; }
+}
+
+// The physical backend still does not publish calibrated carousel geometry.
 public sealed class CarouselSnapshot
 {
     public double? Turns { get; init; }

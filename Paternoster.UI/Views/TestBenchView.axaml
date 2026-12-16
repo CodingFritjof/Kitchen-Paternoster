@@ -42,7 +42,9 @@
                         <TextBlock Grid.Column="1" Text="{Binding Backend.EncoderCounts}" Classes="value"/>
                     </Grid>
                     <TextBlock Text="{Binding Backend.Direction}"/>
-                    <TextBlock Text="Z nicht am aktuellen Encoder" Classes="label"/>
+                    <TextBlock Text="{Binding Backend.InvalidTransitionsText, StringFormat='Ungültige Encoder-Ereignisse: {0}'}" Classes="label"/>
+                    <TextBlock Text="{Binding Backend.ReferenceSensorText, StringFormat='Referenz: {0}'}" Classes="label"/>
+                    <TextBlock Text="{Binding Backend.ReferenceCountsText}" Classes="label"/>
                 </StackPanel>
             </Border>
         </Grid>

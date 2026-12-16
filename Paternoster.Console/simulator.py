@@ -62,7 +62,7 @@ class Simulator:
                       self.start_reference_drive, self.stop_reference_drive)
 
     def start_reference_drive(self, direction):
-        self.direction, self.raw, self.enabled = direction, 5, True
+        self.direction, self.raw, self.enabled = direction, min(5, max(1, int(5 * self.carousel.revs_per_loop / 2))), True
 
     def stop_reference_drive(self):
         self.enabled, self.raw = False, 0

@@ -27,6 +27,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
     private DateTimeOffset _sentAt;
     private int _generation;
     private int? _automaticSlot;
+    private bool _homeRequested;
     private string _connection = "Warte auf Statusdatei";
     private string _state = "OFFLINE";
 
@@ -51,7 +52,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         _snapshot.Carousel is { IsValid: true } position ? position : null;
     public CarouselFrame? CarouselFrame => Carousel is { } position && _snapshot?.SessionId is { } session
         ? new CarouselFrame(session, position, DoorReady) : null;
-    public bool CanMoveToSlot => HasSession && IsHealthy && Carousel?.CanSelect == true &&
+    public bool CanMoveToSlot => !ReferenceRunning && !_homeRequested && HasSession && IsHealthy && Carousel?.CanSelect == true &&
         !_motionRequested && !_writing && !_stopQueued && _pending == null;
     private static string DescribeSlot(CarouselSnapshot position, int number)
     {
@@ -59,23 +60,31 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         var name = position.SlotName(number);
         return name == title ? title : $"{title} · {name}";
     }
-    public string DoorSlotText => Carousel is not { } position ? "Unbekannt" :
+    public string DoorSlotText => Reference is { Referenced: false } ? "Unbekannt (nicht referenziert)" :
+        Carousel is not { } position ? "Unbekannt" :
         position.AccessSlots.All(slot => slot is null) ? "Zwischen zwei Fächern" :
         string.Join("\n", position.AccessSlots.Select((slot, index) => slot is int number
             ? (position.DoorCount == 2 ? $"Tür {index+1}: " : "") + DescribeSlot(position, number)
             : $"Tür {index+1}: nicht ausgerichtet"));
     public string TargetSlotText => Carousel is { TargetSlot: int target } position
         ? DescribeSlot(position, target) : "—";
-    public bool CanEditSettings => !IsSimulation || (!IsOnline && !_writing && !_stopQueued && _pending == null) ||
-        (IsHealthy && Carousel?.CanSelect == true && !_motionRequested && !_writing && !_stopQueued && _pending == null);
+    public bool CanEditSettings => !ReferenceRunning && !_homeRequested && !_motionRequested &&
+        !_writing && !_stopQueued && _pending == null &&
+        (!IsOnline || (!IsSimulation ? MeasuredStill && _snapshot?.Wr8005 == 0 :
+            IsHealthy && Carousel?.Moving == false));
     public string ConfigurationError => IsOnline ? _snapshot?.ConfigurationError ?? "" : "";
     public bool DoorReady => IsHealthy && Carousel?.ReadyAtDoor == true &&
         !_writing && !_stopQueued && _pending == null && _automaticSlot == null;
-    public string DoorStateText => Carousel is null ? (IsSimulation ? "Keine Positionsdaten" : "Referenzfahrt fehlt") :
+    public string DoorStateText => ReferenceRunning ? "Referenzfahrt läuft" :
+        Reference is { Referenced: false } ? "Nicht referenziert" :
+        Carousel is null ? (IsSimulation ? "Keine Positionsdaten" : Reference?.Referenced == true
+            ? "Referenziert · Fachposition nicht kalibriert" : "Referenzfahrt fehlt") :
         HasFault ? "Simulierter Fehler" : Carousel.Moving == true ? "In Bewegung" :
         _writing || _stopQueued || _pending != null ? "Befehl wird verarbeitet" :
         DoorReady ? "Simuliert ausgerichtet" : "Nicht ausgerichtet / gesperrt";
-    public string SlotSelectionHint => !IsSimulation ? "Fachwahl am echten Motor noch nicht verfügbar." :
+    public string SlotSelectionHint => ReferenceRunning ? "Referenzfahrt läuft · STOP bricht ab." :
+        Reference is { Referenced: false } ? "Unter Status die Referenzfahrt starten." :
+        !IsSimulation ? "Fachwahl am echten Motor noch nicht kalibriert." :
         Carousel is null ? "Warte auf Positionsdaten des Simulators …" :
         Carousel.TargetSlot != null || _automaticSlot != null ? "Fachfahrt läuft · STOP bricht ab." :
         CanMoveToSlot ? "Fach antippen, um es simuliert zur Tür zu fahren." :
@@ -110,17 +119,48 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
     private bool ValidRpm => CommandTargetRpm is >= 0.5m and <= 20m;
     private bool ValidRaw => CommandWr8005 is >= 1m and <= 20m && CommandWr8005 == decimal.Truncate(CommandWr8005.Value);
     private bool HasSession => !string.IsNullOrEmpty(_snapshot?.SessionId);
-    private bool AutomaticMove => _automaticSlot != null || Carousel?.TargetSlot != null;
-    private bool CanStart => !AutomaticMove && HasSession && IsHealthy && _stopObserved && !_motionRequested && !_writing
+    private HomingSnapshot? Reference => IsOnline ? _snapshot?.Homing : null;
+    public bool ReferenceRunning => Reference?.Active == true;
+    public bool CanHome => IsHealthy && HasSession && Reference is { Available: true, CanStart: true, Active: false }
+        && !_homeRequested && !_motionRequested && !_writing && !_stopQueued && _pending == null;
+    private bool ManualAllowed => _snapshot?.ManualAllowed == true || (IsSimulation && _snapshot?.ManualAllowed == null);
+    public string ReferenceStateText => Reference?.State switch
+    {
+        "unreferenced" => "Nicht referenziert",
+        "clearing" => "Magnet verlassen",
+        "seeking" => "Referenzmarke suchen",
+        "settling" => "Stillstand prüfen",
+        "referenced" => "Referenziert",
+        "cancelled" => "Abgebrochen",
+        "error" => "Referenzfehler",
+        _ => "Unbekannt"
+    };
+    public string ReferenceDetail => Reference is not { } h ? "Keine aktuellen Referenzdaten" :
+        !h.Available ? "Sensorüberwachung – Referenzfahrt nicht freigegeben" : h.Detail ?? "—";
+    public string ReferenceSensorText => Reference?.SensorActive switch
+    {
+        true => "Magnet erkannt", false => "Keine Marke", _ => "Unbekannt / instabil"
+    };
+    public string DoorInputsText => !IsOnline || _snapshot?.DoorInputs is not { Length: > 0 } inputs
+        ? "Unbekannt" : string.Join(" · ", inputs.Select((closed, i) => $"Tür {i+1}: {(closed ? "geschlossen" : "offen / nicht bestätigt")}"));
+    public string ReferenceProgressText => Reference is { Available: true } h
+        ? $"{h.ElapsedSeconds:0.0} / {h.TimeoutSeconds:0} s · {h.TravelCounts:0} / {h.MaxCounts:0} Counts" : "—";
+    public string ReferenceCountsText => Reference is { Referenced: true, RelativeCounts: double relative } h
+        ? $"{relative:0} Counts (Nullpunkt {h.OriginCounts:0})" : "—";
+    public string InvalidTransitionsText => IsOnline ? _snapshot?.EncoderInvalidTransitions?.ToString() ?? "—" : "—";
+    private bool AutomaticMove => _automaticSlot != null || Carousel?.TargetSlot != null || ReferenceRunning || _homeRequested;
+    private bool CanStart => ManualAllowed && !AutomaticMove && HasSession && IsHealthy && _stopObserved && !_motionRequested && !_writing
         && !_stopQueued && _pending == null && MeasuredStill && _snapshot?.Wr8005 == 0;
     public bool CanStartManual => CanStart && ValidRpm;
     public bool CanStartTest => CanStart && (UseRawSpeed ? ValidRaw : ValidRpm);
-    public bool CanSetRpm => !AutomaticMove && HasSession && IsHealthy && _motionRequested && !_writing && !_stopQueued && _pending == null && ValidRpm;
-    public bool CanSetRaw => !AutomaticMove && HasSession && IsHealthy && _motionRequested && !_writing && !_stopQueued && _pending == null && ValidRaw;
+    public bool CanSetRpm => ManualAllowed && !AutomaticMove && HasSession && IsHealthy && _motionRequested && !_writing && !_stopQueued && _pending == null && ValidRpm;
+    public bool CanSetRaw => ManualAllowed && !AutomaticMove && HasSession && IsHealthy && _motionRequested && !_writing && !_stopQueued && _pending == null && ValidRaw;
     public string MotionHint => !IsHealthy ? "Bewegung gesperrt: Status oder Fehler prüfen." :
         !HasSession ? "Backend-Protokoll veraltet: Console und UI gemeinsam aktualisieren." :
         _stopQueued || _writing || _pending != null ? "Warte auf Backend-Meldung … STOP bleibt verfügbar." :
+        ReferenceRunning || _homeRequested ? "Referenzfahrt – STOP bricht ab." :
         AutomaticMove ? "Simulierte Fachfahrt – STOP bricht ab." :
+        !ManualAllowed ? "Manuelle Fahrt gesperrt (Hardware: nur entkoppelter Prüfstand)." :
         _motionRequested ? "Fahrbefehl gesendet. Vor Richtungswechsel STOP drücken." :
         !_stopObserved || !MeasuredStill || _snapshot?.Wr8005 != 0 ? "Zuerst STOP drücken und Stillstand prüfen." :
         "Fahrtrichtung wählen. Maschine dabei beaufsichtigen.";
@@ -146,7 +186,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         if (_reading && !IsFresh(_snapshot))
         {
             _online = false; _state = "VERALTET"; _connection = "Keine aktuellen Daten.";
-            _stopObserved = false; _motionRequested = false; _automaticSlot = null;
+            _stopObserved = false; _motionRequested = false; _automaticSlot = null; _homeRequested = false;
             NotifyState();
         }
         await RefreshAsync();
@@ -208,7 +248,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         if (_sessionId != _snapshot?.SessionId)
         {
             _sessionId = _snapshot?.SessionId;
-            _stopObserved = false; _motionRequested = false; _automaticSlot = null;
+            _stopObserved = false; _motionRequested = false; _automaticSlot = null; _homeRequested = false;
             if (_pending != null)
             {
                 _pending = null;
@@ -220,7 +260,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         {
             _stopObserved = false;
             _motionRequested = false;
-            _automaticSlot = null;
+            _automaticSlot = null; _homeRequested = false;
             if (_pending != null && _pending != "stop")
             {
                 CommandStatus = "Status/Fehler während Befehl – STOP auslösen.";
@@ -236,7 +276,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
                 var info = _snapshot.LastCommandInfo ?? "";
                 if (_snapshot.LastCommandResult == "error")
                 {
-                    _pending = null; _stopObserved = false; _motionRequested = false; _automaticSlot = null;
+                    _pending = null; _stopObserved = false; _motionRequested = false; _automaticSlot = null; _homeRequested = false;
                     CommandStatus = info;
                 }
                 else if (_snapshot.LastCommandResult == "ok")
@@ -251,7 +291,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
             }
             if (_pending != null && DateTimeOffset.UtcNow - _sentAt > CommandTimeout)
             {
-                _pending = null; _stopObserved = false; _motionRequested = false; _automaticSlot = null;
+                _pending = null; _stopObserved = false; _motionRequested = false; _automaticSlot = null; _homeRequested = false;
                 CommandStatus = "Keine passende Backend-Meldung – Zustand prüfen und STOP auslösen.";
             }
         }
@@ -260,12 +300,20 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         if (_automaticSlot is int requested && _pending == null && !_writing &&
             !_stopQueued && IsHealthy && Carousel is { TargetSlot: null, CanSelect: true } position)
         {
-            _automaticSlot = null;
+            _automaticSlot = null; _homeRequested = false;
             _motionRequested = false;
             _stopObserved = MeasuredStill && _snapshot?.Wr8005 == 0;
             CommandStatus = position.ReadyAtDoor == true && position.IsAtDoor(requested)
                 ? $"Simulation: Fach {requested} erreicht."
                 : "Simulation: Fachfahrt beendet, Zielfach nicht erreicht.";
+        }
+        if (_homeRequested && _pending == null && !_writing && !_stopQueued && IsHealthy &&
+            Reference is { Active: false } home)
+        {
+            _homeRequested = false;
+            _motionRequested = false;
+            _stopObserved = MeasuredStill && _snapshot?.Wr8005 == 0;
+            CommandStatus = home.Referenced ? "Referenzfahrt abgeschlossen." : "Referenzfahrt beendet: " + home.Detail;
         }
         NotifyState();
     }
@@ -280,7 +328,9 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
             nameof(CanStartManual), nameof(CanStartTest), nameof(CanSetRpm), nameof(CanSetRaw),
             nameof(Carousel), nameof(CarouselFrame), nameof(CanMoveToSlot), nameof(DoorSlotText),
             nameof(TargetSlotText), nameof(DoorReady), nameof(DoorStateText), nameof(SlotSelectionHint),
-            nameof(CanEditSettings), nameof(ConfigurationError) })
+            nameof(CanEditSettings), nameof(ConfigurationError), nameof(CanHome), nameof(ReferenceRunning),
+            nameof(ReferenceStateText), nameof(ReferenceDetail), nameof(ReferenceSensorText),
+            nameof(DoorInputsText), nameof(ReferenceProgressText), nameof(ReferenceCountsText), nameof(InvalidTransitionsText) })
             OnPropertyChanged(property);
     }
 
@@ -295,6 +345,8 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
     [RelayCommand] private Task SetRpmAsync() => CanSetRpm ? SendMotionAsync("set_target_rpm", false) : Task.CompletedTask;
     [RelayCommand] private Task SetRawAsync() => CanSetRaw ? SendMotionAsync("set_raw", true) : Task.CompletedTask;
 
+    [RelayCommand] private Task HomeAsync() => CanHome ? SendMotionAsync("home", false) : Task.CompletedTask;
+
     public Task RequestSlotAsync(int slot) => CanMoveToSlot && Carousel?.Slots is { } names &&
         slot >= 1 && slot <= names.Length ? SendMotionAsync("move_to_slot", false, slot) : Task.CompletedTask;
 
@@ -302,9 +354,10 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
     {
         var generation = _generation;
         var session = _snapshot?.SessionId;
-        int raw = slot != null ? 0 : rawMode ? (int)CommandWr8005!.Value : 0;
-        decimal rpm = slot != null || rawMode ? 0 : CommandTargetRpm!.Value;
+        int raw = slot != null || action == "home" ? 0 : rawMode ? (int)CommandWr8005!.Value : 0;
+        decimal rpm = slot != null || rawMode || action == "home" ? 0 : CommandTargetRpm!.Value;
         _automaticSlot = slot;
+        _homeRequested = action == "home";
         _stopObserved = false;
         _motionRequested = true;
         _writing = true;
@@ -314,7 +367,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         {
             if (generation != _generation || !IsHealthy || _stopQueued || session != _snapshot?.SessionId)
             {
-                if (generation == _generation) { _motionRequested = false; _automaticSlot = null; }
+                if (generation == _generation) { _motionRequested = false; _automaticSlot = null; _homeRequested = false; }
                 return;
             }
             await WriteAsync(action, raw, rpm, generation, session, slot);
@@ -332,7 +385,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
     {
         // Supersede any queued movement; STOP is available even when telemetry is stale.
         var generation = ++_generation;
-        _stopQueued = true; _stopObserved = false; _motionRequested = false; _automaticSlot = null; _pending = null;
+        _stopQueued = true; _stopObserved = false; _motionRequested = false; _automaticSlot = null; _homeRequested = false; _pending = null;
         CommandStatus = "STOP wird geschrieben …";
         NotifyState();
         await _write.WaitAsync();
@@ -368,7 +421,7 @@ public sealed partial class BackendViewModel : ViewModelBase, IDisposable
         {
             if (generation == _generation)
             {
-                _pending = null; _stopObserved = false; _motionRequested = false; _automaticSlot = null;
+                _pending = null; _stopObserved = false; _motionRequested = false; _automaticSlot = null; _homeRequested = false;
                 CommandStatus = "Schreibfehler: " + ex.Message;
             }
         }

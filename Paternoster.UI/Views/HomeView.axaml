@@ -44,6 +44,7 @@
                 </Grid>
                 <controls:CarouselDiagram Height="260" Frame="{Binding Backend.CarouselFrame}" ConfiguredDoorCount="{Binding ConfiguredDoorCount}" ConfiguredSlotCount="{Binding ConfiguredSlotCount}"/>
                 <TextBlock Text="{Binding SlotConfigurationInfo}" Classes="label" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Backend.ReferenceStateText, StringFormat='Referenz: {0}'}" Classes="label" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
         <Border Grid.Column="1" Classes="card">
