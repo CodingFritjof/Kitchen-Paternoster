@@ -71,7 +71,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     }
 
     public bool CanSave => !_saving && Backend.CanEditSettings && ValidationText.Length == 0;
-    public string EditHint => !Backend.IsSimulation ? "Speichert nur die Schrankkonfiguration, keine Motorparameter." :
+    public string EditHint => !Backend.IsSimulation ? "Änderungen nur im Stillstand. Türanzahl muss den angeschlossenen Kontakten entsprechen; Backend danach neu starten." :
         !Backend.CanEditSettings ? "Speichern erst bei stillstehender Simulation möglich." :
         "Beim Ändern der Fachanzahl oder Übersetzung startet das Modell neu bei Fach 1. Keine Motorbewegung.";
     public string AppliedText

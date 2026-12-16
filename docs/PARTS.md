@@ -32,7 +32,11 @@ Die Liste dokumentiert den bisherigen Planungs- und Teststand. Sie ist noch kein
 | Bauteil | Anzahl | Stand |
 | --- | ---: | --- |
 | Netzteile, Leitungen, Sicherungen | Offen | Technische Auslegung und Dimensionierung |
-| Referenzsensor | Offen | Geplant, Typ noch nicht festgelegt |
+| Referenzsensor | 1 | KY-024 Hall-Modul geplant; alternativ potentialfreier Reedkontakt |
+| Referenzmagnet | 1 | Neodym, 10 × 3 mm geplant; Schaltabstand und Befestigung testen |
+| Türkontakte | 1 oder 2 | Vorhandene Reedkontakte, je Tür einer; Kontaktfunktion prüfen |
 | Unabhängige Abschaltung und Eingriff-/Quetschschutz | Offen | Erforderlich, Auslegung und Prüfung stehen aus |
+
+Vorgesehene GPIO-Belegung siehe [Referenzfahrt](REFERENCE_HOMING.md).
 
 Hersteller, Artikelnummern, Bezugsquellen, Stückpreise und endgültige Mengen werden nach der technischen Festlegung ergänzt.
