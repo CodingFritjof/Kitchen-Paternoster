@@ -1,0 +1,76 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Paternoster.Ui.ViewModels"
+             x:Class="Paternoster.Ui.Views.TestBenchView"
+             x:DataType="vm:TestBenchViewModel">
+    <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Border Classes="card">
+                <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,*">
+                        <StackPanel Spacing="1">
+                            <TextBlock Text="Soll · U/min" Classes="label"/>
+                            <TextBlock Text="{Binding Backend.TargetRpm}" Classes="metric"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="1">
+                            <TextBlock Text="Treiber · U/min" Classes="label"/>
+                            <TextBlock Text="{Binding Backend.DriverRpm}" Classes="metric"/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <TextBlock Text="0x8005" Classes="label"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Backend.Wr8005}" Classes="value"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Backend.FaultText}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Backend.FaultHex}" Classes="label"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="card">
+                <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
+                        <StackPanel Spacing="1">
+                            <TextBlock Text="Encoder · U/min" Classes="label"/>
+                            <TextBlock Text="{Binding Backend.EncoderRpm}" Classes="metric encoder"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="1">
+                            <TextBlock Text="Δ Betrag · U/min" Classes="label"/>
+                            <TextBlock Text="{Binding Backend.RpmDifference}" Classes="metric"/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <TextBlock Text="Counts" Classes="label"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Backend.EncoderCounts}" Classes="value"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Backend.Direction}"/>
+                    <TextBlock Text="{Binding Backend.InvalidTransitionsText, StringFormat='Ungültige Encoder-Ereignisse: {0}'}" Classes="label"/>
+                    <TextBlock Text="{Binding Backend.ReferenceSensorText, StringFormat='Referenz: {0}'}" Classes="label"/>
+                    <TextBlock Text="{Binding Backend.ReferenceCountsText}" Classes="label"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+        <Border Grid.Row="1" Classes="card">
+            <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="6" ColumnDefinitions="*,*,2*" ColumnSpacing="8">
+                <TextBlock Text="Soll · U/min" Classes="label"/>
+                <TextBlock Grid.Column="1" Text="Raw · 0x8005" Classes="label"/>
+                <NumericUpDown Grid.Row="1" Minimum="0.5" Maximum="20" Increment="0.5" FormatString="F1"
+                               Value="{Binding Backend.CommandTargetRpm, Mode=TwoWay}"/>
+                <NumericUpDown Grid.Row="1" Grid.Column="1" Minimum="1" Maximum="20" Increment="1" FormatString="F0"
+                               Value="{Binding Backend.CommandWr8005, Mode=TwoWay}"/>
+                <Button Grid.Row="2" Content="RPM setzen" Command="{Binding Backend.SetRpmCommand}"
+                        IsEnabled="{Binding Backend.CanSetRpm}"/>
+                <Button Grid.Row="2" Grid.Column="1" Content="Raw setzen" Command="{Binding Backend.SetRawCommand}"
+                        IsEnabled="{Binding Backend.CanSetRaw}"/>
+                <CheckBox Grid.Column="2" Content="Start mit Raw statt RPM" IsChecked="{Binding Backend.UseRawSpeed, Mode=TwoWay}"
+                          MinHeight="24"/>
+                <Grid Grid.Row="1" Grid.Column="2" ColumnDefinitions="*,*" ColumnSpacing="6">
+                    <Button Content="Vorwärts" Classes="primary" Command="{Binding Backend.StartTestForwardCommand}"
+                            IsEnabled="{Binding Backend.CanStartTest}"/>
+                    <Button Grid.Column="1" Content="Rückwärts" Classes="reverse" Command="{Binding Backend.StartTestReverseCommand}"
+                            IsEnabled="{Binding Backend.CanStartTest}"/>
+                </Grid>
+                <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding Backend.MotionHint}" Classes="hint"
+                           VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

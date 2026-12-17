@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Paternoster.Ui.ViewModels"
+        x:Class="Paternoster.Ui.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="Paternoster" Width="1024" Height="600"
+        MinWidth="560" MinHeight="360">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Background="#1B2834" Padding="8" BorderBrush="#415467" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6">
+                    <Button Content="Fächer" Classes.active="{Binding IsHome}" Command="{Binding ShowHomeCommand}"/>
+                    <Button Grid.Column="1" Content="Manuell" Classes.active="{Binding IsManual}" Command="{Binding ShowManualCommand}"/>
+                    <Button Grid.Column="2" Content="Status" Classes.active="{Binding IsStatus}" Command="{Binding ShowStatusCommand}"/>
+                    <Button Grid.Column="3" Content="Testbench" Classes.active="{Binding IsTestBench}" Command="{Binding ShowTestBenchCommand}"/>
+                </Grid>
+                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Backend.ModeText}" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center"/>
+                    <Border Classes="health" Classes.healthy="{Binding Backend.IsHealthy}">
+                        <TextBlock Text="{Binding Backend.HealthText}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center"/>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ContentControl Margin="8" Content="{Binding CurrentViewModel}" HorizontalContentAlignment="Stretch"/>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Background="#1B2834" BorderBrush="#415467" BorderThickness="0,1,0,0" Padding="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{Binding Backend.CommandStatus}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Classes="label" Text="Software-STOP ersetzt keinen Not-Aus." TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Button Grid.Column="1" Classes="stop" Content="■  STOP" MinWidth="132" Command="{Binding Backend.StopCommand}"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

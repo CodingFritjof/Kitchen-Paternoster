@@ -1,0 +1,86 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Paternoster.Ui.ViewModels"
+             xmlns:controls="using:Paternoster.Ui.Controls"
+             x:Class="Paternoster.Ui.Views.HomeView"
+             x:DataType="vm:HomeViewModel">
+    <UserControl.Styles>
+        <Style Selector="Border.doorStatus">
+            <Setter Property="Background" Value="#283B4C"/>
+            <Setter Property="BorderBrush" Value="#597185"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="7"/>
+            <Setter Property="Padding" Value="10,8"/>
+        </Style>
+        <Style Selector="Border.doorStatus.ready">
+            <Setter Property="Background" Value="#1E594A"/>
+            <Setter Property="BorderBrush" Value="#80F3CB"/>
+        </Style>
+        <Style Selector="Button.slotButton">
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="3"/>
+            <Setter Property="MinHeight" Value="46"/>
+        </Style>
+        <Style Selector="Button.slotButton.atDoor">
+            <Setter Property="Background" Value="#1E6E59"/>
+            <Setter Property="BorderBrush" Value="#80F3CB"/>
+        </Style>
+        <Style Selector="Button.slotButton.target">
+            <Setter Property="BorderBrush" Value="#FFD086"/>
+        </Style>
+        <Style Selector="Button.slotButton.target:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#624820"/>
+            <Setter Property="BorderBrush" Value="#FFD086"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+    </UserControl.Styles>
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+        <Border Classes="card">
+            <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBlock Text="Fachumlauf" Classes="heading"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Backend.DriverRpm, StringFormat={}{0} U/min}"
+                               Classes="label" VerticalAlignment="Center"/>
+                </Grid>
+                <controls:CarouselDiagram Height="260" Frame="{Binding Backend.CarouselFrame}" ConfiguredDoorCount="{Binding ConfiguredDoorCount}" ConfiguredSlotCount="{Binding ConfiguredSlotCount}"/>
+                <TextBlock Text="{Binding SlotConfigurationInfo}" Classes="label" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Backend.ReferenceStateText, StringFormat='Referenz: {0}'}" Classes="label" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="card">
+            <StackPanel Spacing="7">
+                <Border Classes="doorStatus" Classes.ready="{Binding Backend.DoorReady}">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding DoorTitle}" Classes="label"/>
+                        <TextBlock Text="{Binding Backend.DoorSlotText}" FontSize="19" FontWeight="Bold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Backend.DoorStateText}" FontSize="15" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <TextBlock Text="Ziel" Classes="label" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Backend.TargetSlotText}" Classes="value" TextWrapping="Wrap"/>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Slots}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel ItemWidth="116"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SlotInfo">
+                            <Button Classes="slotButton" Classes.atDoor="{Binding IsDoorSlot}"
+                                    Classes.target="{Binding IsTargetSlot}" Command="{Binding SelectCommand}"
+                                    IsEnabled="{Binding CanSelect}">
+                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap"/>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Backend.SlotSelectionHint}" Classes="hint"/>
+                <TextBlock Text="Nur Modellposition, keine reale Türfreigabe." Classes="label" TextWrapping="Wrap"
+                           IsVisible="{Binding Backend.IsSimulation}"/>
+                <TextBlock Text="{Binding Backend.FaultText}" TextWrapping="Wrap" IsVisible="{Binding Backend.HasFault}"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Paternoster.Ui.ViewModels"
+             x:Class="Paternoster.Ui.Views.ManualView"
+             x:DataType="vm:ManualViewModel">
+    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+        <Border Classes="card">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Manueller Betrieb" Classes="heading"/>
+                <TextBlock Text="Soll-Drehzahl · U/min" Classes="label"/>
+                <NumericUpDown Minimum="0.5" Maximum="20" Increment="0.5" FormatString="F1"
+                               Value="{Binding Backend.CommandTargetRpm, Mode=TwoWay}"/>
+                <Button Content="Drehzahl übernehmen" Command="{Binding Backend.SetRpmCommand}"
+                        IsEnabled="{Binding Backend.CanSetRpm}" Classes="primary"/>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                    <Button Content="↑ Vorwärts" Command="{Binding Backend.StartForwardCommand}"
+                            IsEnabled="{Binding Backend.CanStartManual}" Classes="primary"/>
+                    <Button Grid.Column="1" Content="↓ Rückwärts" Command="{Binding Backend.StartReverseCommand}"
+                            IsEnabled="{Binding Backend.CanStartManual}" Classes="reverse"/>
+                </Grid>
+                <TextBlock Text="Die Fahrt läuft bis STOP. Kein Tippbetrieb." Classes="hint"/>
+                <TextBlock Text="{Binding Backend.MotionHint}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Classes="card">
+            <StackPanel Spacing="6">
+                <TextBlock Text="{Binding Backend.MovementText}" Classes="heading" TextWrapping="Wrap"/>
+                <TextBlock Text="Treiber · U/min" Classes="label"/>
+                <TextBlock Text="{Binding Backend.DriverRpm}" Classes="metric"/>
+                <TextBlock Text="Encoder · U/min (mit Vorzeichen)" Classes="label" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Backend.EncoderRpm}" Classes="metric encoder"/>
+                <TextBlock Text="{Binding Backend.Direction}" Classes="value"/>
+                <TextBlock Text="{Binding Backend.FaultText}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

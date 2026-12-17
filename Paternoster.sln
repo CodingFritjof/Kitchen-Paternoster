@@ -1,0 +1,16 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Paternoster.UI", "Paternoster.UI\Paternoster.UI.csproj", "{205C52E4-0648-4F1C-B3B3-88DA69427EEB}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{205C52E4-0648-4F1C-B3B3-88DA69427EEB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{205C52E4-0648-4F1C-B3B3-88DA69427EEB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{205C52E4-0648-4F1C-B3B3-88DA69427EEB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{205C52E4-0648-4F1C-B3B3-88DA69427EEB}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
